@@ -22,6 +22,7 @@
  *   POST /api/cloud-sessions/:id/workflow-proposal  ワークフロー案を承認 (図で編集した内容も送れる) / 差し戻す
  *   GET  /api/cloud-sessions/:id/command-approval   エージェントが実行しようとしている危険なコマンド (rm -rf / git push / sudo など。承認待ち)
  *   POST /api/cloud-sessions/:id/command-approval   そのコマンドの実行を許可 / 拒否 (拒否の理由はエージェントに伝わる)
+ *   GET  /api/cloud-sessions/:id/media/:mediaId     エージェントが出したスクリーンショット・録画の一切れ (?chunk=)
  *   GET  /api/cloud-sessions/:id/documents          サンドボックスの .division の文書 (ワークフロー・マーケットリサーチ・仕様書・デザイン・成果物)
  *   GET  /api/cloud-sessions/:id/documents/content  ?path= で 1 つ読む
  *   POST /api/cloud-sessions/:id/documents/content  保存 (開いたときの mtime を付ける。エージェントが先に書き換えていれば 409)
@@ -1205,6 +1206,64 @@ export const searchedSitesOf = (data: Record<string, unknown> | null | undefined
 	if (!Array.isArray(raw)) return [];
 	const urls = raw.filter((u): u is string => typeof u === 'string' && /^https?:\/\//i.test(u));
 	return [...new Set(urls)];
+};
+
+// ---------------------------------------------------------------------------
+// エージェントが出したスクリーンショット・録画 (tool イベントの data.media)
+// ---------------------------------------------------------------------------
+
+export type CloudMedia = {
+	id: string;
+	kind: 'image' | 'video';
+	name: string;
+	mime: string;
+	size: number;
+	width?: number;
+	height?: number;
+	caption?: string;
+};
+
+/** 表示する形式。これ以外 (SVG・HTML など) は、サーバーが返しても表示しない。 */
+const MEDIA_MIMES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'video/mp4', 'video/webm'];
+
+const positive = (value: unknown): number | undefined =>
+	typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
+
+/** tool イベントに付いた画像・動画 (無ければ空)。 */
+export const cloudMediaOf = (data: Record<string, unknown> | null | undefined): CloudMedia[] => {
+	if (!Array.isArray(data?.media)) return [];
+	return data.media.flatMap((raw): CloudMedia[] => {
+		const m = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+		const id = str(m.id);
+		const mime = str(m.mime);
+		if (!id || !MEDIA_MIMES.includes(mime)) return [];
+		return [{
+			id,
+			kind: mime.startsWith('video/') ? 'video' : 'image',
+			name: str(m.name) || id,
+			mime,
+			size: positive(m.size) ?? 0,
+			width: positive(m.width),
+			height: positive(m.height),
+			caption: str(m.caption) || undefined,
+		}];
+	});
+};
+
+/** 画像・動画の中身 (base64)。サーバーは 3 の倍数のバイトで切って返すので、文字列のままつなげられる。 */
+export const fetchCloudMedia = async (session: DivisionSession, id: string, mediaId: string): Promise<string> => {
+	const parts: string[] = [];
+	let chunks = 1;
+	for (let i = 0; i < chunks; i++) {
+		const res = await request<{ chunks?: unknown; data?: unknown }>(
+			session, `${idPath(id)}/media/${encodeURIComponent(mediaId)}?chunk=${i}`, { timeoutMs: CLOUD_TIMEOUTS.changes },
+		);
+		const data = str(res.data);
+		if (!/^[A-Za-z0-9+/]+=*$/.test(data)) throw new DivisionCloudError(502, '画像・動画を読めませんでした。');
+		parts.push(data);
+		chunks = positive(res.chunks) ?? 1;
+	}
+	return parts.join('');
 };
 
 /** 一覧に出す短い表記 (例: "example.com/docs/page")。URL として読めなければそのまま。 */

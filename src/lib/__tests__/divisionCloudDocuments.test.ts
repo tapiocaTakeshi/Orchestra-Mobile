@@ -10,7 +10,7 @@ jest.mock('../divisionAuth', () => ({
 }));
 jest.mock('../../state/AppContext', () => ({ useApp: () => ({}) }));
 
-import { getCloudDocument, listCloudDocuments, saveCloudDocument } from '../divisionCloud';
+import { cloudMediaOf, fetchCloudMedia, getCloudDocument, listCloudDocuments, saveCloudDocument } from '../divisionCloud';
 import { cloudDocumentSource } from '../documentSource';
 import { documentKindOf, documentTitle, groupDocuments } from '../divisionDocs';
 import type { DivisionSession } from '../divisionAuth';
@@ -86,6 +86,31 @@ describe('cloud documents', () => {
 
 		respond(409, { error: 'Session is running' });
 		expect(source.isConflict(await source.save('.division/market-research.md', 'x').catch(e => e))).toBe(false);
+	});
+
+	it('reads a screenshot or recording chunk by chunk', async () => {
+		const bytes = Buffer.from(Array.from({ length: 10 }, (_, i) => i * 25));
+		const urls: string[] = [];
+		(globalThis as { fetch: unknown }).fetch = jest.fn(async (url: string) => {
+			urls.push(url);
+			const i = Number(url.split('chunk=')[1]);
+			return { ok: true, status: 200, json: async () => ({ chunks: 2, chunk: i, data: bytes.subarray(i * 6, (i + 1) * 6).toString('base64') }) };
+		});
+		expect(Buffer.from(await fetchCloudMedia(auth, 's1', 'm/1'), 'base64')).toEqual(bytes);
+		expect(urls).toEqual([`${BASE}/s1/media/m%2F1?chunk=0`, `${BASE}/s1/media/m%2F1?chunk=1`]);
+
+		// 中身はページに埋め込むので、base64 でないものは受け付けない
+		respond(200, { chunks: 1, data: '"</script>' });
+		await expect(fetchCloudMedia(auth, 's1', 'm1')).rejects.toThrow('画像・動画を読めませんでした。');
+	});
+
+	it('shows only image and video types', () => {
+		expect(cloudMediaOf({ media: [
+			{ id: 'a', mime: 'image/png', name: 'a.png', size: 3, width: 2, height: 1, caption: '完成' },
+			{ id: 'b', mime: 'image/svg+xml' }, { id: 'c', mime: 'text/html' }, { mime: 'image/png' }, null,
+			{ id: 'd', mime: 'video/mp4', kind: 'image' },
+		] }).map(m => [m.id, m.kind, m.name])).toEqual([['a', 'image', 'a.png'], ['d', 'video', 'd']]);
+		expect(cloudMediaOf({})).toEqual([]);
 	});
 
 	it('names the workflow document', () => {
