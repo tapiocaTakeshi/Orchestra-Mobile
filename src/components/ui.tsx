@@ -3,7 +3,6 @@
 import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Feather from '@expo/vector-icons/Feather';
 import {
-	ActivityIndicator,
 	Alert,
 	Animated,
 	BackHandler,
@@ -21,6 +20,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AiLoading } from './AiLoading';
 import { colors, fontSize, inkOf, radius, spacing, withAlpha } from '../theme';
 
 export type IconName = React.ComponentProps<typeof Feather>['name'];
@@ -92,7 +92,7 @@ type ButtonProps = {
 };
 
 /**
- * 主ボタンは控えめなテラコッタの塗りに白い文字 (Claude のアプリと同じ)、それ以外は枠だけか文字だけ。
+ * 主ボタンは白の塗りに黒い文字 (Grok Build のアプリと同じ)、それ以外は枠だけか文字だけ。
  * 危険な操作は赤い塗りではなく、赤い文字で出す。
  */
 const buttonTextColor = (variant: ButtonProps['variant']) => {
@@ -127,7 +127,7 @@ export const Button = ({ title, onPress, variant = 'primary', size = 'md', icon,
 			]}
 		>
 			{loading
-				? <ActivityIndicator color={textColor} size='small' />
+				? <AiLoading size={22} color={textColor} />
 				: (
 					<View style={styles.buttonContent}>
 						{icon ? <Icon name={icon} size={size === 'sm' ? 16 : 18} color={textColor} /> : null}
@@ -254,9 +254,9 @@ export const Toggle = ({ value, onValueChange, accessibilityLabel, disabled }: {
 		disabled={disabled}
 		accessibilityLabel={accessibilityLabel}
 		trackColor={{ true: colors.accentText, false: colors.borderStrong }}
-		thumbColor={colors.bgElevated}
+		thumbColor={colors.fgStrong}
 		ios_backgroundColor={colors.borderStrong}
-		{...(Platform.OS === 'web' ? { activeThumbColor: colors.bgElevated } : {})}
+		{...(Platform.OS === 'web' ? { activeThumbColor: colors.fgStrong } : {})}
 	/>
 );
 
@@ -582,7 +582,7 @@ export const Sheet = ({ title, eyebrow, onClose, headerRight, children }: {
 
 export const Loading = ({ label }: { label?: string }) => (
 	<View style={styles.loading}>
-		<ActivityIndicator color={colors.fgMuted} />
+		<AiLoading size={36} />
 		{label ? <Text style={styles.loadingText}>{label}</Text> : null}
 	</View>
 );
@@ -601,7 +601,7 @@ const styles = StyleSheet.create({
 	// 見出しが自前のボタン (ホームの ☰ など) から始まるとき。ページの「戻る」と同じ位置に揃える
 	screenHeaderLeading: { paddingLeft: spacing.xs },
 	screenHeaderTitle: { flex: 1 },
-	inputFocused: { borderColor: colors.accent },
+	inputFocused: { borderColor: colors.fgFaint },
 	emptyIcon: { marginBottom: spacing.xs },
 	screen: {
 		flex: 1,
@@ -643,9 +643,9 @@ const styles = StyleSheet.create({
 		lineHeight: 19,
 	},
 	button: {
-		paddingHorizontal: spacing.md,
+		paddingHorizontal: spacing.lg,
 		paddingVertical: spacing.sm + 2,
-		borderRadius: radius.sm,
+		borderRadius: radius.pill,
 		alignItems: 'center',
 		justifyContent: 'center',
 		borderWidth: 1,
@@ -653,7 +653,7 @@ const styles = StyleSheet.create({
 		minHeight: 46,
 		flexShrink: 1,
 	},
-	buttonSmall: { minHeight: 38, paddingHorizontal: spacing.sm + 2, paddingVertical: spacing.xs },
+	buttonSmall: { minHeight: 38, paddingHorizontal: spacing.md + 2, paddingVertical: spacing.xs },
 	buttonContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs + 2, flexShrink: 1 },
 	buttonPrimary: { backgroundColor: colors.accent },
 	buttonPrimaryPressed: { backgroundColor: colors.accentPressed },
@@ -673,7 +673,7 @@ const styles = StyleSheet.create({
 	iconButton: {
 		width: 44,
 		height: 44,
-		borderRadius: radius.sm,
+		borderRadius: 22,
 		alignItems: 'center',
 		justifyContent: 'center',
 	},
@@ -778,20 +778,20 @@ const styles = StyleSheet.create({
 	warningText: { color: colors.warningText },
 	segmented: {
 		flexDirection: 'row',
-		backgroundColor: colors.bgHover,
-		borderRadius: radius.md,
+		backgroundColor: colors.bgElevated,
+		borderRadius: radius.pill,
 		padding: 3,
 		gap: 3,
 	},
 	segment: {
 		flex: 1,
 		minHeight: 34,
-		borderRadius: radius.sm,
+		borderRadius: radius.pill,
 		alignItems: 'center',
 		justifyContent: 'center',
 		paddingHorizontal: spacing.xs,
 	},
-	segmentActive: { backgroundColor: colors.bgElevated, shadowColor: colors.shadow, shadowOpacity: 0.08, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+	segmentActive: { backgroundColor: colors.bgHover },
 	segmentText: { color: colors.fgMuted, fontSize: fontSize.xs + 1, fontWeight: '600' },
 	segmentTextActive: { color: colors.fgStrong },
 	toastWrap: {
@@ -887,8 +887,7 @@ const styles = StyleSheet.create({
 		fontSize: fontSize.xs,
 		fontWeight: '600',
 	},
-	// 薄いアクセントの地の上では accentText が 4.5:1 に届かないので、一段濃い色にする
-	chipTextSelected: { color: colors.accentPressed },
+	chipTextSelected: { color: colors.fgStrong },
 	loading: {
 		padding: spacing.xl,
 		alignItems: 'center',

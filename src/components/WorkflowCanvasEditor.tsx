@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, ErrorBanner, Icon, IconButton, Input, Muted, confirmAction } from './ui';
-import { colors, fontSize, radius, spacing, withAlpha } from '../theme';
+import { colors, fontSize, inkOf, radius, spacing, withAlpha } from '../theme';
 import {
 	DivisionWorkflow, WorkflowEdge, WorkflowNode, WorkflowNodeType, insertAfter, insertLoopAfter, insertParallelAfter, layoutWorkflow, newWorkflowId,
 	workflowErrors, workflowLoops, workflowSteps,
@@ -403,7 +403,7 @@ export const WorkflowCanvasEditor = ({ workflow: initial, roleOptions, onSave, o
 								{groups.map(g => (
 									<View key={g.id} style={[styles.group, { left: g.x0, top: g.y0, width: g.x1 - g.x0, height: g.y1 - g.y0 }]}>
 										<View style={styles.groupLabel}>
-											<Icon name='repeat' size={11} color={NODE_COLORS.loop} />
+											<Icon name='repeat' size={11} color={inkOf(NODE_COLORS.loop)} />
 											<Text style={styles.groupLabelText} numberOfLines={1}>{g.label}</Text>
 										</View>
 									</View>
@@ -446,14 +446,14 @@ export const WorkflowCanvasEditor = ({ workflow: initial, roleOptions, onSave, o
 											</View>
 											{body.tag || body.text ? (
 												<View style={styles.nodeBody}>
-													{body.tag ? <Text style={[styles.tag, { color, borderColor: withAlpha(color, '66') }]} numberOfLines={1}>{body.tag}</Text> : null}
+													{body.tag ? <Text style={[styles.tag, { color: inkOf(color), borderColor: withAlpha(color, '66') }]} numberOfLines={1}>{body.tag}</Text> : null}
 													{body.text ? <Text style={styles.nodeText} numberOfLines={2}>{body.text}</Text> : null}
 												</View>
 											) : null}
 											{n.type !== 'start' ? <View style={[styles.handleIn, { top: HANDLE_Y - 7 }]} /> : null}
 											{n.type !== 'end' ? (
 												<View style={[styles.handleOut, { top: HANDLE_Y - 10 }]}>
-													<Icon name='plus' size={12} color='#fff' />
+													<Icon name='plus' size={12} color={colors.onAccent} />
 												</View>
 											) : null}
 										</View>
@@ -466,7 +466,7 @@ export const WorkflowCanvasEditor = ({ workflow: initial, roleOptions, onSave, o
 						{edgeTools ? (
 							<View style={[styles.edgeTools, { left: edgeTools.at.x - 38, top: edgeTools.at.y - 16 }]}>
 								<Pressable accessibilityRole='button' accessibilityLabel='接続の間にブロックを追加' onPress={() => setPicker({ edge: edgeTools.edge })} style={styles.roundBtn}>
-									<Icon name='plus' size={14} color='#fff' />
+									<Icon name='plus' size={14} color={colors.onAccent} />
 								</Pressable>
 								<Pressable
 									accessibilityRole='button'
@@ -588,7 +588,7 @@ const styles = StyleSheet.create({
 		backgroundColor: withAlpha(NODE_COLORS.loop, '0f'),
 	},
 	groupLabel: { position: 'absolute', left: 12, top: 7, right: 12, flexDirection: 'row', alignItems: 'center', gap: 4 },
-	groupLabelText: { fontSize: 11, fontWeight: '600', color: NODE_COLORS.loop },
+	groupLabelText: { fontSize: 11, fontWeight: '600', color: inkOf(NODE_COLORS.loop) },
 	arrow: {
 		position: 'absolute',
 		width: 0,

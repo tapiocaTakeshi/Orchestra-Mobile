@@ -11,8 +11,9 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { AiLoading } from './AiLoading';
 import { DivisionSession } from '../lib/divisionAuth';
 import {
 	GitHubConnectWatcher,
@@ -243,7 +244,7 @@ export const GitHubConnectPanel = ({ starting, waiting, onConnect, onCancel, des
 		{waiting ? (
 			<>
 				<View style={styles.waitingRow} accessibilityLiveRegion='polite'>
-					<ActivityIndicator size='small' color={colors.running} />
+					<AiLoading size={20} />
 					<Text style={styles.waitingText}>ブラウザで GitHub の連携を許可してください…</Text>
 				</View>
 				<Muted>許可したらこのアプリに戻ってください。自動で続きに進みます。</Muted>
@@ -355,7 +356,7 @@ export const GitHubRepoPicker = ({ auth, onSelect, selected = [], onNotConnected
 				<ScrollView nestedScrollEnabled keyboardShouldPersistTaps='handled'>
 					{repos.map(repo => <RepoRow key={repo.fullName} repo={repo} selected={selected.includes(repo.fullName)} onPress={() => onSelect(repo)} />)}
 					{firstLoad && repos.length === 0 ? (
-						<View style={styles.boxNote}><ActivityIndicator size='small' color={colors.fgMuted} /></View>
+						<View style={styles.boxNote}><AiLoading size={20} /></View>
 					) : null}
 					{!loading && !error && repos.length === 0 ? (
 						<Muted style={styles.boxNote}>
@@ -373,7 +374,7 @@ export const GitHubRepoPicker = ({ auth, onSelect, selected = [], onNotConnected
 						/>
 					) : null}
 				</ScrollView>
-				{firstLoad && repos.length > 0 ? <View style={styles.refreshing}><ActivityIndicator size='small' color={colors.fgMuted} /></View> : null}
+				{firstLoad && repos.length > 0 ? <View style={styles.refreshing}><AiLoading size={20} /></View> : null}
 			</View>
 		</View>
 	);
@@ -471,7 +472,7 @@ export const GitHubRepoSelection = ({ auth, repo, branch, onBranch, onChange, ch
 				<Icon name='git-branch' size={14} color={colors.fgMuted} />
 				<Text style={styles.branchText} numberOfLines={1}>{branch || defaultBranch || '既定のブランチ'}</Text>
 				{branch && branch === defaultBranch ? <Text style={styles.branchDefault}>既定</Text> : null}
-				{branches === null && !error ? <ActivityIndicator size='small' color={colors.fgFaint} /> : null}
+				{branches === null && !error ? <AiLoading size={20} /> : null}
 				<Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.fgFaint} />
 			</Pressable>
 

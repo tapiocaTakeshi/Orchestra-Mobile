@@ -5,13 +5,14 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "scheme": "orchestra",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#141414",
     "newArchEnabled": false,
     "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#faf9f5"
+      "backgroundColor": "#141414"
     },
     "assetBundlePatterns": [
       "**/*"

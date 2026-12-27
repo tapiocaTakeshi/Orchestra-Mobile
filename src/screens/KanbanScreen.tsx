@@ -12,7 +12,6 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-	ActivityIndicator,
 	KeyboardAvoidingView,
 	NativeScrollEvent,
 	NativeSyntheticEvent,
@@ -127,11 +126,11 @@ const useAction = () => {
 
 const runStatusColor = (status: string): string => {
 	switch (status) {
-		case 'done': return '#10b981';
-		case 'error': return '#ef4444';
-		case 'timeout': return '#f59e0b';
-		case 'canceled': return '#8b95a5';
-		default: return '#60a5fa';
+		case 'done': return colors.success;
+		case 'error': return colors.danger;
+		case 'timeout': return colors.warning;
+		case 'canceled': return colors.fgFaint;
+		default: return colors.running;
 	}
 };
 
@@ -176,7 +175,7 @@ const TaskCard = ({ task, isRunning, onPress }: { task: KanbanTask; isRunning: b
 				{task.labels.map(l => <Text key={l} style={[styles.metaText, { color: inkOf(labelColor(l)) }]}>#{l}</Text>)}
 				{task.dueDate ? <Meta icon='clock' label={task.dueDate} color={overdue ? colors.danger : undefined} /> : null}
 				{progress.total > 0 ? (
-					<Meta icon='check-square' label={`${progress.done}/${progress.total}`} color={progress.done === progress.total ? '#10b981' : undefined} />
+					<Meta icon='check-square' label={`${progress.done}/${progress.total}`} color={progress.done === progress.total ? colors.success : undefined} />
 				) : null}
 				{task.comments.length > 0 ? <Meta icon='message-square' label={`${task.comments.length}`} /> : null}
 				{task.assignee ? <Meta label={`@${task.assignee}`} /> : null}
@@ -527,7 +526,7 @@ const CloudRepoSource = ({ auth, repo, branch, onRepo, onBranch }: {
 			<ErrorBanner tone='warning' message={`GitHub の連携状態を確認できませんでした: ${github.error}`} onRetry={() => void github.refresh()} style={styles.inlineBanner} />
 		) : (
 			<Row>
-				<ActivityIndicator size='small' color={colors.fgMuted} />
+				<AiLoading size={20} />
 				<Muted>GitHub の連携を確認しています…</Muted>
 			</Row>
 		);

@@ -13,8 +13,9 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { AiLoading } from './AiLoading';
 import { DivisionSession } from '../lib/divisionAuth';
 import {
 	CloudPullRequest,
@@ -415,7 +416,7 @@ export const PullRequestSheet = ({ auth, session, info, onClose, onSubmitted, re
 
 				{submitting ? (
 					<View style={styles.progress} accessibilityLiveRegion='polite'>
-						<ActivityIndicator size='small' color={colors.running} />
+						<AiLoading size={20} />
 						<Muted style={styles.flex}>
 							{creating ? 'コミットを作って GitHub に push し、PR を作成しています…' : '変更を push して PR を更新しています…'}
 						</Muted>

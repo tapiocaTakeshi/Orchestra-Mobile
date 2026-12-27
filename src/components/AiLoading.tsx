@@ -1,18 +1,20 @@
 /**
- * AI のローディング (返答の生成中・エージェントの作業中) に出す、赤い回転矢印のアニメーション。
- * 元の GIF (16 コマ, 90ms/コマ) を背景を透過した 1 枚のスプライト (assets/ai-loading-sprite.png, 64px × 16 コマ) にし、
- * 枠の中でずらしてコマ送りする。ネイティブドライバーで動かすので再描画は起きない。動きを減らす設定では 1 コマ目で止める。
+ * AI のローディング (返答の生成中・エージェントの作業中) に出す、赤い粒が渦を巻いて集まり、ロゴになってまたほどけるアニメーション。
+ * デスクトップと同じ 1 枚のスプライト (assets/ai-loading-sprite.png, 72px × 48 コマ, 50ms/コマ) を、
+ * 枠の中でずらしてコマ送りする。ネイティブドライバーで動かすので再描画は起きない。動きを減らす設定では 1 コマ目 (ロゴの完成形) で止める。
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleProp, View, ViewStyle } from 'react-native';
 
 const SPRITE = require('../../assets/ai-loading-sprite.png');
-const FRAMES = 16;
-const FRAME_MS = 90;
+const FRAMES = 48;
+const FRAME_MS = 50;
 
-export const AiLoading = ({ size = 18, style, accessibilityLabel }: {
+export const AiLoading = ({ size = 18, color, style, accessibilityLabel }: {
 	size?: number;
+	/** 塗りの色 (無ければロゴの赤)。ボタンの中では文字の色を渡す */
+	color?: string;
 	style?: StyleProp<ViewStyle>;
 	/** 読み上げる文言 (無ければ読み上げない飾り) */
 	accessibilityLabel?: string;
@@ -42,7 +44,7 @@ export const AiLoading = ({ size = 18, style, accessibilityLabel }: {
 		return () => loop.stop();
 	}, [frame, reduceMotion]);
 
-	// 0..16 の連続値を、コマごとの段差 (0, -size, -2size, …) に変える
+	// 0..FRAMES の連続値を、コマごとの段差 (0, -size, -2size, …) に変える
 	const translateX = useMemo(() => {
 		const input: number[] = [];
 		const output: number[] = [];
@@ -65,7 +67,7 @@ export const AiLoading = ({ size = 18, style, accessibilityLabel }: {
 		>
 			<Animated.Image
 				source={SPRITE}
-				style={{ width: size * FRAMES, height: size, transform: [{ translateX }] }}
+				style={{ width: size * FRAMES, height: size, transform: [{ translateX }], ...(color ? { tintColor: color } : null) }}
 				resizeMode='stretch'
 				fadeDuration={0}
 			/>

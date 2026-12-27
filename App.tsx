@@ -1,7 +1,7 @@
 /**
  * アプリのルート。
  *
- * タブバーは置かない。最初の画面はホーム (ChatGPT のアプリのような見た目) で、見出し左の ☰ で開く
+ * タブバーは置かない。最初の画面はホーム (Grok Build のアプリのような見た目) で、見出し左の ☰ で開く
  * ナビゲーションドロワーからページを開く。
  *   - 開閉できるナビゲーションドロワー … Division のプロジェクト管理・カンバン・UI・ソーシャル
  *     (閉じているときは完全に非表示で、レールのような常設の幅・余白は残らない)
@@ -19,7 +19,8 @@ import { StatusBar } from 'expo-status-bar';
 
 import { TermsAgreementGate } from './src/components/TermsSheet';
 import { ApprovalBar } from './src/components/ApprovalBar';
-import { BackProvider, Loading, ToastHost, ToastProvider } from './src/components/ui';
+import { BootAnimation } from './src/components/BootAnimation';
+import { BackProvider, ToastHost, ToastProvider } from './src/components/ui';
 import { OpenPage, PageKey, canOpenPage, pushPage } from './src/navigation';
 import { CloudAgentsScreen } from './src/screens/CloudAgentsScreen';
 import { DocumentsScreen } from './src/screens/DocumentsScreen';
@@ -103,9 +104,7 @@ const Shell = () => {
 
 	if (isRestoring || isRestoringAuth) {
 		return (
-			<SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-				<Loading label='起動しています…' />
-			</SafeAreaView>
+			<SafeAreaView style={styles.root} edges={['top', 'bottom']} />
 		);
 	}
 
@@ -164,14 +163,23 @@ const Shell = () => {
 	);
 };
 
+/** 起動時のアニメーションを画面に重ねる。終わったら外す。 */
+const Boot = () => {
+	const { isRestoring } = useApp();
+	const { isRestoring: isRestoringAuth } = useDivisionAuth();
+	const [done, setDone] = useState(false);
+	return done ? null : <BootAnimation ready={!isRestoring && !isRestoringAuth} onDone={() => setDone(true)} />;
+};
+
 export default function App() {
 	return (
 		<SafeAreaProvider>
-			<StatusBar style='dark' />
+			<StatusBar style='light' />
 			<ToastProvider>
 				<DivisionAuthProvider>
 					<AppProvider>
 						<Shell />
+						<Boot />
 					</AppProvider>
 				</DivisionAuthProvider>
 			</ToastProvider>

@@ -8,8 +8,9 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { AiLoading } from './AiLoading';
 import { ErrorBanner, Icon, Muted } from './ui';
 import { DivisionSession } from '../lib/divisionAuth';
 import {
@@ -135,7 +136,7 @@ export const CloudProjectPicker = ({ projects, value, onChange, lockedReason, hi
 			{/* 固定しているときは読み込み中・エラーの表示はモデルの欄に任せる (同じ一覧なので二重に出さない) */}
 			{projects.loading && !locked ? (
 				<View style={styles.loadingRow}>
-					<ActivityIndicator size='small' color={colors.fgMuted} />
+					<AiLoading size={20} />
 					<Muted>プロジェクトを読み込んでいます…</Muted>
 				</View>
 			) : null}

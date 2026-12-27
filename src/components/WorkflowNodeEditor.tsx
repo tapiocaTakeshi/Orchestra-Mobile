@@ -13,14 +13,15 @@ import {
 	newWorkflowId, removeLoop, removeNode, setApprovalAfter, workflowLoops,
 } from '../lib/divisionWorkflow';
 
+/** 白いアイコンを載せる塗り。デスクトップのワークフロー画面と同じ色にする。 */
 export const NODE_COLORS: Record<WorkflowNodeType, string> = {
-	start: colors.running,
-	role: colors.accent,
-	approval: colors.warning,
-	end: colors.fgFaint,
-	loop: '#7a5af8',
-	loopEnd: '#7a5af8',
-	parallel: colors.success,
+	start: '#4a86cf',
+	role: '#707070',
+	approval: '#b98a45',
+	end: '#8f8f8f',
+	loop: '#8d74c4',
+	loopEnd: '#8d74c4',
+	parallel: '#4f9a69',
 };
 
 export const NODE_ICONS: Record<WorkflowNodeType, IconName> = {

@@ -16,7 +16,6 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-	ActivityIndicator,
 	KeyboardAvoidingView,
 	Platform,
 	Pressable,
@@ -185,7 +184,7 @@ const ConnectionState = ({ status, error, label, onRetry, onChoose }: {
 	return (
 		<View style={styles.connectionState} accessibilityLiveRegion='polite'>
 			<View style={[styles.greetingIcon, lost && styles.connectionIconLost]}>
-				{lost ? <Icon name='wifi-off' size={22} color={colors.danger} /> : <ActivityIndicator size='small' color={colors.warning} />}
+				{lost ? <Icon name='wifi-off' size={22} color={colors.danger} /> : <AiLoading size={20} />}
 			</View>
 			<Text accessibilityRole='header' style={styles.greetingTitle}>
 				{lost ? 'PC との接続が切れています' : `${label || 'PC'} に接続しています…`}
@@ -439,7 +438,7 @@ export const RemoteScreen = ({ onOpenPage, headerTitle }: {
 								{chat!.messages.map((m, i) => <ChatMessageView key={`${i}-${m.role}`} message={m} />)}
 								{isRunning && !isAwaiting ? (
 									<View style={styles.working} accessibilityLiveRegion='polite'>
-										<AiLoading size={18} />
+										<AiLoading size={24} />
 										<Text style={styles.workingText}>作業中…</Text>
 									</View>
 								) : null}
@@ -564,7 +563,7 @@ export const RemoteScreen = ({ onOpenPage, headerTitle }: {
 									style={({ pressed }) => [styles.roundButton, canSend ? styles.roundButtonOn : styles.roundButtonOff, pressed && styles.roundButtonPressed]}
 								>
 									{sending
-										? <ActivityIndicator size='small' color={colors.onAccent} />
+										? <AiLoading size={22} color={colors.onAccent} />
 										: <Icon name='arrow-up' size={18} color={colors.onAccent} />}
 								</Pressable>
 							)}
@@ -796,9 +795,9 @@ const styles = StyleSheet.create({
 	},
 	composerChipPressed: { backgroundColor: colors.bgHover },
 	composerChipText: { color: colors.fgFaint, fontSize: fontSize.xs },
-	// 送信 / 停止はクラウドのチャットと同じ角丸の正方形。無効時は accent のまま薄くする
+	// 送信 / 停止はクラウドのチャットと同じ丸いボタン。無効時は accent のまま薄くする
 	// 送信・停止は主要操作なので、hitSlop に頼らず実寸で 44×44 を確保する (FR-011)
-	roundButton: { width: 44, height: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
+	roundButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 	inlineBanner: { marginHorizontal: 0, marginBottom: spacing.xs },
 	roundButtonOn: { backgroundColor: colors.accent },
 	roundButtonOff: { backgroundColor: colors.accent, opacity: 0.4 },

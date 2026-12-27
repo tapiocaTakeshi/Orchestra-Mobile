@@ -8,8 +8,9 @@
  */
 
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { AiLoading } from './AiLoading';
 import { CloudProjects } from './CloudProjectPicker';
 import { ErrorBanner, Icon, IconName, Input, Muted } from './ui';
 import {
@@ -78,7 +79,7 @@ export const CloudModelPicker = ({ projects, value, onChange }: {
 				) : null}
 				{projects.loading ? (
 					<View style={styles.loadingRow}>
-						<ActivityIndicator size='small' color={colors.fgMuted} />
+						<AiLoading size={20} />
 						<Muted>Division のプロジェクトを読み込んでいます…</Muted>
 					</View>
 				) : null}

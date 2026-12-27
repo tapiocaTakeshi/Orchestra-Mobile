@@ -58,7 +58,7 @@ export const SCREEN_MAP: ScreenSpec[] = [
     extraFiles: ['src/components/TermsSheet.tsx'],
     drawerLabel: null,
     headerType: 'none',
-    elements: ['statusbar', 'logo(✻ 64x64 radius-lg)', 'display(serif 30)', 'lead', 'btn-primary', 'btn-secondary', 'divider', 'btn-ghost', 'terms'],
+    elements: ['statusbar', 'logo(assets/logo.png 56x56)', 'display(serif 30)', 'lead', 'btn-primary', 'btn-secondary', 'divider', 'btn-ghost', 'terms'],
     requiredTexts: [
       'エージェントと話す',
       'GitHub でサインイン',
