@@ -6,8 +6,9 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { AiLoading } from '../components/AiLoading';
 import { OrchestraApiError } from '../api/client';
 import { Connection, FileEntry, PROTOCOL_VERSION } from '../api/types';
 import {
@@ -144,7 +145,7 @@ export const SettingsScreen = () => {
 				</Card>
 
 				<Card>
-					<SectionTitle right={loadingFiles ? <ActivityIndicator color={colors.fgMuted} size='small' /> : null}>
+					<SectionTitle right={loadingFiles ? <AiLoading size={20} /> : null}>
 						ワークスペースのファイル
 					</SectionTitle>
 					<View style={styles.breadcrumb}>

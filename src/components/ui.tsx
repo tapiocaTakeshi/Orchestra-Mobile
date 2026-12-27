@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AiLoading } from './AiLoading';
 import { colors, fontSize, inkOf, radius, spacing, withAlpha } from '../theme';
 
 export type IconName = React.ComponentProps<typeof Feather>['name'];
@@ -582,7 +583,7 @@ export const Sheet = ({ title, eyebrow, onClose, headerRight, children }: {
 
 export const Loading = ({ label }: { label?: string }) => (
 	<View style={styles.loading}>
-		<ActivityIndicator color={colors.fgMuted} />
+		<AiLoading size={36} />
 		{label ? <Text style={styles.loadingText}>{label}</Text> : null}
 	</View>
 );

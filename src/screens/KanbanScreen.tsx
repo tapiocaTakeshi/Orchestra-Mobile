@@ -12,7 +12,6 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-	ActivityIndicator,
 	KeyboardAvoidingView,
 	NativeScrollEvent,
 	NativeSyntheticEvent,
@@ -527,7 +526,7 @@ const CloudRepoSource = ({ auth, repo, branch, onRepo, onBranch }: {
 			<ErrorBanner tone='warning' message={`GitHub の連携状態を確認できませんでした: ${github.error}`} onRetry={() => void github.refresh()} style={styles.inlineBanner} />
 		) : (
 			<Row>
-				<ActivityIndicator size='small' color={colors.fgMuted} />
+				<AiLoading size={20} />
 				<Muted>GitHub の連携を確認しています…</Muted>
 			</Row>
 		);

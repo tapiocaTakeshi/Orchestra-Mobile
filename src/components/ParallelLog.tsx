@@ -5,7 +5,8 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AiLoading } from './AiLoading';
 import Feather from '@expo/vector-icons/Feather';
 
 import {
@@ -39,7 +40,7 @@ const STATUS_ICON: Record<Exclude<ParallelLaneStatus, 'running'>, React.Componen
 
 const StatusIcon = ({ status }: { status: ParallelLaneStatus }) =>
 	status === 'running'
-		? <ActivityIndicator size='small' color={STATUS_COLOR.running} style={styles.spinner} />
+		? <AiLoading size={14} />
 		: <Feather name={STATUS_ICON[status]} size={13} color={STATUS_COLOR[status]} />;
 
 /** 動いている分岐がある間だけ 1 秒ごとに描き直す (経過時間のため) */
@@ -173,7 +174,6 @@ const styles = StyleSheet.create({
 		borderColor: colors.borderStrong,
 		backgroundColor: colors.bg,
 	},
-	spinner: { transform: [{ scale: 0.7 }], width: 13, height: 13 },
 	tabName: { fontSize: fontSize.xs, color: colors.fgMuted, maxWidth: 160 },
 	tabNameSelected: { color: colors.fgStrong, fontWeight: '700' },
 	tabTime: { fontSize: fontSize.xs - 1, color: colors.fgFaint, fontVariant: ['tabular-nums'] },

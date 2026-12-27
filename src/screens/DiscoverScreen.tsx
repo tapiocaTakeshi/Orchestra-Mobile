@@ -10,7 +10,8 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AiLoading } from '../components/AiLoading';
 
 import {
 	Badge,
@@ -200,7 +201,7 @@ export const DiscoverScreen = ({
 										accessibilityLabel={offline ? `${row.deviceLabel || row.lanUrl} (接続切れ)` : `${row.deviceLabel || row.lanUrl} に接続`}
 										disabled={connectingId !== null}
 										right={connectingId === row.id
-											? <ActivityIndicator size='small' color={colors.fgMuted} />
+											? <AiLoading size={20} />
 											: <Badge label={stateLabel} color={offline ? colors.danger : colors.fgMuted} />}
 										last={i === sessions.length - 1}
 										onPress={() => { void onConnect(row); }}

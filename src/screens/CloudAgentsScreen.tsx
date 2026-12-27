@@ -379,7 +379,7 @@ const SessionRow = ({ item, projectName, onPress, onStop, stopping }: {
 			</View>
 			{active ? (
 				stopping
-					? <ActivityIndicator size='small' color={colors.fgMuted} />
+					? <AiLoading size={20} />
 					: <IconButton icon='square' accessibilityLabel={`${item.title} を停止`} onPress={onStop} />
 			) : null}
 		</Pressable>
@@ -459,7 +459,7 @@ const PcDeviceRow = ({ item, connecting, onPress }: {
 					{offline ? ' · PC で Orchestra を起動すると接続できます' : ' · 押すと接続してチャットを開きます'}
 				</Text>
 			</View>
-			{connecting ? <ActivityIndicator size='small' color={colors.fgMuted} /> : <Icon name='chevron-right' size={16} color={colors.fgFaint} />}
+			{connecting ? <AiLoading size={20} /> : <Icon name='chevron-right' size={16} color={colors.fgFaint} />}
 		</Pressable>
 	);
 };
@@ -648,7 +648,7 @@ const LaunchOptionsSheet = ({ auth, github, projects, draft, onChange, onGoalLoo
 					<SegmentedControl options={SOURCE_OPTIONS} value={draft.source} onChange={value => set('source', value)} />
 					{draft.source === 'repo' && mode === 'loading' && !github.error ? (
 						<View style={styles.githubChecking}>
-							<ActivityIndicator size='small' color={colors.fgMuted} />
+							<AiLoading size={20} />
 							<Muted>GitHub の連携を確認しています…</Muted>
 						</View>
 					) : null}
@@ -1117,7 +1117,7 @@ const TypingBubble = ({ status, since }: { status: CloudSessionStatus; since: st
 	const label = status === 'running' ? '作業中' : cloudStatusLabel(status);
 	return (
 		<View style={styles.typing} accessibilityLiveRegion='polite' accessibilityLabel={`${label}…`}>
-			<AiLoading size={18} />
+			<AiLoading size={24} />
 			<Text style={styles.typingText}>
 				{label}
 				{elapsed !== null ? <Text style={styles.workingElapsed}> · {durationText(elapsed)}</Text> : null}
@@ -1935,7 +1935,7 @@ const DetailHeader = ({ session, subtitle, showChanges, onToggleChanges, onOpenD
 			</Pressable>
 			{onOpenDocuments ? <IconButton icon='book-open' accessibilityLabel='文書 (ワークフロー・マーケットリサーチ・仕様書・デザイン)' onPress={onOpenDocuments} /> : null}
 			{archiving
-				? <View style={styles.headerSpinner}><ActivityIndicator size='small' color={colors.fgMuted} /></View>
+				? <View style={styles.headerSpinner}><AiLoading size={20} /></View>
 				: <IconButton icon='archive' accessibilityLabel='アーカイブ' onPress={onArchive} />}
 		</View>
 	);

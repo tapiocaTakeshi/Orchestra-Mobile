@@ -185,7 +185,7 @@ const ConnectionState = ({ status, error, label, onRetry, onChoose }: {
 	return (
 		<View style={styles.connectionState} accessibilityLiveRegion='polite'>
 			<View style={[styles.greetingIcon, lost && styles.connectionIconLost]}>
-				{lost ? <Icon name='wifi-off' size={22} color={colors.danger} /> : <ActivityIndicator size='small' color={colors.warning} />}
+				{lost ? <Icon name='wifi-off' size={22} color={colors.danger} /> : <AiLoading size={20} />}
 			</View>
 			<Text accessibilityRole='header' style={styles.greetingTitle}>
 				{lost ? 'PC との接続が切れています' : `${label || 'PC'} に接続しています…`}
@@ -439,7 +439,7 @@ export const RemoteScreen = ({ onOpenPage, headerTitle }: {
 								{chat!.messages.map((m, i) => <ChatMessageView key={`${i}-${m.role}`} message={m} />)}
 								{isRunning && !isAwaiting ? (
 									<View style={styles.working} accessibilityLiveRegion='polite'>
-										<AiLoading size={18} />
+										<AiLoading size={24} />
 										<Text style={styles.workingText}>作業中…</Text>
 									</View>
 								) : null}
