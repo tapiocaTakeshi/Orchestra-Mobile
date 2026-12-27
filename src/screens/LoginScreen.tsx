@@ -10,7 +10,8 @@
  */
 
 import React, { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AiLoading } from '../components/AiLoading';
 
 import { LegalLinks, TermsCheckbox, TermsSheet } from '../components/TermsSheet';
 import { ErrorBanner, IconButton, Input } from '../components/ui';
@@ -122,7 +123,7 @@ export const LoginScreen = () => {
 								onPress={() => { void onSubmit(); }}
 								style={({ pressed }) => [styles.loginButton, pressed && agreed && styles.loginButtonPressed, (busy || !agreed) && styles.loginButtonBusy]}
 							>
-								{busy ? <ActivityIndicator color={colors.onAccent} size='small' /> : null}
+								{busy ? <AiLoading size={22} color={colors.onAccent} /> : null}
 								<Text style={styles.loginText}>{busy ? 'ログインしています…' : 'ログイン'}</Text>
 							</Pressable>
 							<Text style={styles.noteText}>アカウントの作成はデスクトップの Orchestra から</Text>

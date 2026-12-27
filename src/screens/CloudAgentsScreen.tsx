@@ -34,7 +34,6 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-	ActivityIndicator,
 	AppState,
 	BackHandler,
 	Image,
@@ -1037,7 +1036,7 @@ const SendButton = ({ icon, disabled, loading, accessibilityLabel, accessibility
 		onPress={onPress}
 		style={({ pressed }) => [styles.sendButton, (disabled || loading) && styles.sendButtonDisabled, pressed && styles.rowPressed]}
 	>
-		{loading ? <ActivityIndicator size='small' color={colors.onAccent} /> : <Icon name={icon} size={18} color={colors.onAccent} />}
+		{loading ? <AiLoading size={22} color={colors.onAccent} /> : <Icon name={icon} size={18} color={colors.onAccent} />}
 	</Pressable>
 );
 

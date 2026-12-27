@@ -16,7 +16,6 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-	ActivityIndicator,
 	KeyboardAvoidingView,
 	Platform,
 	Pressable,
@@ -564,7 +563,7 @@ export const RemoteScreen = ({ onOpenPage, headerTitle }: {
 									style={({ pressed }) => [styles.roundButton, canSend ? styles.roundButtonOn : styles.roundButtonOff, pressed && styles.roundButtonPressed]}
 								>
 									{sending
-										? <ActivityIndicator size='small' color={colors.onAccent} />
+										? <AiLoading size={22} color={colors.onAccent} />
 										: <Icon name='arrow-up' size={18} color={colors.onAccent} />}
 								</Pressable>
 							)}

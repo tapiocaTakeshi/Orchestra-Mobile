@@ -3,7 +3,6 @@
 import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Feather from '@expo/vector-icons/Feather';
 import {
-	ActivityIndicator,
 	Alert,
 	Animated,
 	BackHandler,
@@ -128,7 +127,7 @@ export const Button = ({ title, onPress, variant = 'primary', size = 'md', icon,
 			]}
 		>
 			{loading
-				? <ActivityIndicator color={textColor} size='small' />
+				? <AiLoading size={22} color={textColor} />
 				: (
 					<View style={styles.buttonContent}>
 						{icon ? <Icon name={icon} size={size === 'sm' ? 16 : 18} color={textColor} /> : null}

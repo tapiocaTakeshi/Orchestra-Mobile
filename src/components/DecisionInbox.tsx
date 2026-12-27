@@ -12,7 +12,8 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AiLoading } from './AiLoading';
 
 import { Icon, Muted, useToast } from './ui';
 import { DivisionSession } from '../lib/divisionAuth';
@@ -89,7 +90,7 @@ const DecisionCard = ({ decision, busy, onOption }: {
 							onPress={() => onOption(primary)}
 							style={({ pressed }) => [styles.primary, (pressed || busy) && styles.pressed]}
 						>
-							{busy ? <ActivityIndicator size='small' color={colors.onAccent} /> : <Text style={styles.primaryText}>{primary.label}</Text>}
+							{busy ? <AiLoading size={22} color={colors.onAccent} /> : <Text style={styles.primaryText}>{primary.label}</Text>}
 						</Pressable>
 					) : null}
 					{secondary.map(o => (

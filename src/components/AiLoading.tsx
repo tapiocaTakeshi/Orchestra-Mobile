@@ -11,8 +11,10 @@ const SPRITE = require('../../assets/ai-loading-sprite.png');
 const FRAMES = 48;
 const FRAME_MS = 50;
 
-export const AiLoading = ({ size = 18, style, accessibilityLabel }: {
+export const AiLoading = ({ size = 18, color, style, accessibilityLabel }: {
 	size?: number;
+	/** 塗りの色 (無ければロゴの赤)。ボタンの中では文字の色を渡す */
+	color?: string;
 	style?: StyleProp<ViewStyle>;
 	/** 読み上げる文言 (無ければ読み上げない飾り) */
 	accessibilityLabel?: string;
@@ -65,7 +67,7 @@ export const AiLoading = ({ size = 18, style, accessibilityLabel }: {
 		>
 			<Animated.Image
 				source={SPRITE}
-				style={{ width: size * FRAMES, height: size, transform: [{ translateX }] }}
+				style={{ width: size * FRAMES, height: size, transform: [{ translateX }], ...(color ? { tintColor: color } : null) }}
 				resizeMode='stretch'
 				fadeDuration={0}
 			/>
