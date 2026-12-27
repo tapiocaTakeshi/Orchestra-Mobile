@@ -37,6 +37,7 @@ import {
 	ActivityIndicator,
 	AppState,
 	BackHandler,
+	Image,
 	KeyboardAvoidingView,
 	Linking,
 	Platform,
@@ -2887,7 +2888,7 @@ export const CloudAgentsScreen = ({ onOpenPage, initialSessionId, headerTitle, o
 						// 取得に失敗したときは空状態 (歓迎文) を出さない。失敗は上の ErrorBanner が再試行と一緒に示す (FR-004)
 						launching > 0 || error ? null : (
 							<View style={styles.welcome}>
-								<Text style={styles.welcomeMark}>✻</Text>
+								<Image source={require('../../assets/logo.png')} style={styles.welcomeMark} resizeMode='contain' accessible={false} accessibilityIgnoresInvertColors />
 								<Text style={styles.welcomeTitle}>{unified ? 'エージェントを動かす' : 'クラウドでエージェントを動かす'}</Text>
 								<Muted style={styles.welcomeText}>
 									{unified
@@ -3075,7 +3076,7 @@ const styles = StyleSheet.create({
 		borderColor: colors.border,
 	},
 	welcome: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingVertical: spacing.xl * 2 },
-	welcomeMark: { color: colors.accent, fontSize: fontSize.xl + 6 },
+	welcomeMark: { width: 40, height: 40 },
 	welcomeTitle: { color: colors.fgStrong, fontSize: fontSize.lg, fontWeight: '500', textAlign: 'center', fontFamily: SERIF },
 	welcomeText: { textAlign: 'center', lineHeight: 21, maxWidth: 320 },
 	listHeader: {
