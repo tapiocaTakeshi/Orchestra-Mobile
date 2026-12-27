@@ -1,7 +1,7 @@
 /**
  * アプリのルート。
  *
- * タブバーは置かない。最初の画面はホーム (ChatGPT のアプリのような見た目) で、見出し左の ☰ で開く
+ * タブバーは置かない。最初の画面はホーム (Grok Build のアプリのような見た目) で、見出し左の ☰ で開く
  * ナビゲーションドロワーからページを開く。
  *   - 開閉できるナビゲーションドロワー … Division のプロジェクト管理・カンバン・UI・ソーシャル
  *     (閉じているときは完全に非表示で、レールのような常設の幅・余白は残らない)
@@ -167,7 +167,7 @@ const Shell = () => {
 export default function App() {
 	return (
 		<SafeAreaProvider>
-			<StatusBar style='dark' />
+			<StatusBar style='light' />
 			<ToastProvider>
 				<DivisionAuthProvider>
 					<AppProvider>

@@ -796,9 +796,9 @@ const styles = StyleSheet.create({
 	},
 	composerChipPressed: { backgroundColor: colors.bgHover },
 	composerChipText: { color: colors.fgFaint, fontSize: fontSize.xs },
-	// 送信 / 停止はクラウドのチャットと同じ角丸の正方形。無効時は accent のまま薄くする
+	// 送信 / 停止はクラウドのチャットと同じ丸いボタン。無効時は accent のまま薄くする
 	// 送信・停止は主要操作なので、hitSlop に頼らず実寸で 44×44 を確保する (FR-011)
-	roundButton: { width: 44, height: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
+	roundButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 	inlineBanner: { marginHorizontal: 0, marginBottom: spacing.xs },
 	roundButtonOn: { backgroundColor: colors.accent },
 	roundButtonOff: { backgroundColor: colors.accent, opacity: 0.4 },

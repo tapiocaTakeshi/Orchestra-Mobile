@@ -1,47 +1,46 @@
 /**
- * モバイル共通トークン。見た目は Claude のアプリに合わせる:
- * 暖かいオフホワイトの地に、落ち着いた濃い茶系の文字を置き、色は控えめなテラコッタ (accent) を
- * 主な操作 (送信・主ボタン) とリンクにだけ使う。線や面はベージュ寄りの淡いグレーの濃淡で組む。
- * ナビゲーションドロワーだけ一段沈んだ地 (bgSidebar) にして、本文と分ける。
+ * モバイル共通トークン。見た目は Grok Build のアプリに合わせる:
+ * ほぼ黒の無彩色の地に、白〜グレーの文字を濃淡だけで置く。主な操作 (送信・主ボタン) は白の塗りに黒い文字。
+ * 色が付くのはリンク・差分・状態の点だけで、線は「地よりわずかに明るいグレー」の細線にする。
  *
- * 互換のため、トークン名は従来 (暗い配色のころ) のまま使う。
- *   - fg 系 … 文字 (濃い色)。fg を塗りに使うところ (チェック・バッジ等) は「濃い塗り + bg の文字」になる
- *   - bg 系 … 地 (淡い色)
+ *   - fg 系 … 文字 (淡い色)。fg を塗りに使うところ (チェック・バッジ等) は「淡い塗り + bg の文字」になる
+ *   - bg 系 … 地 (濃い色)
  */
 
 export const colors = {
-	bg: '#faf9f5', // 画面の地 (暖かいオフホワイト)
-	bgSidebar: '#f0eee6', // ナビゲーションドロワーの地
-	bgElevated: '#ffffff', // 入力欄の箱・カード
-	bgInput: '#ffffff', // 1 行の入力欄
-	bgHover: '#ebe8de', // 押したとき・自分の吹き出し
-	border: '#e6e2d6',
-	borderStrong: '#d6d1c3',
+	bg: '#141414', // 画面の地
+	bgSidebar: '#191919', // ナビゲーションドロワーの地
+	bgElevated: '#191919', // 入力欄の箱・カード
+	bgInput: '#191919', // 1 行の入力欄
+	bgHover: '#262626', // 押したとき・選択中・自分の吹き出し
+	border: '#272727', // 白 8% を地に重ねた色
+	borderStrong: '#3a3a3a',
 
-	fg: '#3d3929', // 本文
-	fgStrong: '#1f1e1b', // 見出し
-	fgMuted: '#5e5a4c',
+	fg: '#e1e1e1', // 本文
+	fgStrong: '#fcfcfc', // 見出し
+	fgMuted: '#c2c2c2',
 	// プレースホルダ・補足。地 (bg) だけでなく、ドロワー (bgSidebar)・押したとき (bgHover) の上でも 4.5:1 を保つ
-	fgFaint: '#6b6654',
+	fgFaint: '#8f8f8f',
 
-	// 控えめなテラコッタ。主な操作の塗りと、リンク・印の文字色に使う
-	accent: '#b95a3a', // 白文字を載せて 4.5:1 以上
-	accentPressed: '#a24f30',
+	// 主な操作の塗り。色は使わず白にする
+	accent: '#fcfcfc',
+	accentPressed: '#d4d4d4',
 	/** accent の塗りの上に置く文字・アイコン */
-	onAccent: '#ffffff',
-	accentText: '#b5532f',
+	onAccent: '#141414',
+	/** リンク・印の文字色 */
+	accentText: '#7aa6da',
 
-	success: '#2f7d4f',
-	warning: '#9c610c', // 「確認待ち」のドット (淡い地でも読める濃さ)
-	/** warning の薄い地 (注意の帯・札) の上に置く文字。warning のままだと 4.5:1 に届かない */
-	warningText: '#85530a',
-	danger: '#b3261e',
-	running: '#3b6db3', // 「作業中」の印
+	success: '#72b98a',
+	warning: '#e0af68', // 「確認待ち」のドット
+	/** warning の薄い地 (注意の帯・札) の上に置く文字 */
+	warningText: '#e0af68',
+	danger: '#fc6b83',
+	running: '#599ce7', // 「作業中」の印
 
 	/** ドロワーの後ろの半透明の地 */
-	scrim: 'rgba(31, 30, 27, 0.32)',
+	scrim: 'rgba(0, 0, 0, 0.6)',
 	/** トースト等の影 */
-	shadow: '#3d3929',
+	shadow: '#000000',
 } as const;
 
 /** `#rrggbb` に透明度を足す (デスクトップの `${color}22` と同じ書き方)。 */
@@ -68,8 +67,8 @@ export const contrastRatio = (a: string, b: string): number => {
 const inkCache = new Map<string, string>();
 
 /**
- * 鮮やかな色 (カンバンの優先度・ラベルなど、デスクトップと揃えた色) を小さな文字に使うための濃い色。
- * 色みは残したまま、淡い地の上で 4.5:1 に届くまで見出しの色 (fgStrong) へ寄せる。
+ * 鮮やかな色 (カンバンの優先度・ラベルなど、デスクトップと揃えた色) を小さな文字に使うための明るい色。
+ * 色みは残したまま、暗い地の上で 4.5:1 に届くまで見出しの色 (fgStrong) へ寄せる。
  * 点や薄い地には元の色をそのまま使い、文字にだけこれを使う。
  */
 export const inkOf = (hex: string, background: string = colors.bg): string => {
@@ -96,11 +95,12 @@ export const spacing = {
 	xl: 24,
 } as const;
 
-/** 角は Claude のアプリのように少し大きめに丸める。 */
+/** 角は少し大きめに丸める。ボタンと入力欄は pill (両端が半円) にする。 */
 export const radius = {
 	sm: 8,
 	md: 12,
 	lg: 16,
+	pill: 999,
 } as const;
 
 export const fontSize = {
@@ -108,5 +108,5 @@ export const fontSize = {
 	sm: 15,
 	md: 17,
 	lg: 22,
-	xl: 30,
+	xl: 28,
 } as const;

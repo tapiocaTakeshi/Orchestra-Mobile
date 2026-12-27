@@ -17,9 +17,6 @@ import { ErrorBanner, IconButton, Input } from '../components/ui';
 import { useDivisionAuth } from '../state/DivisionAuthContext';
 import { colors, fontSize, radius, spacing } from '../theme';
 
-/** モックアップの見出しと同じ明朝寄りのセリフ体 */
-const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia, "Hiragino Mincho ProN", serif' });
-
 export const LoginScreen = () => {
 	const { login, termsAccepted, acceptTerms } = useDivisionAuth();
 
@@ -157,7 +154,7 @@ const styles = StyleSheet.create({
 	panel: { gap: spacing.xl },
 	hero: { alignItems: 'flex-start', gap: spacing.sm },
 	heroMark: { width: 56, height: 56, marginBottom: spacing.lg },
-	headline: { color: colors.fgStrong, fontSize: fontSize.xl, lineHeight: 40, fontWeight: '400', fontFamily: SERIF },
+	headline: { color: colors.fgStrong, fontSize: fontSize.xl, lineHeight: 38, fontWeight: '600', letterSpacing: -0.4 },
 	heroDetail: { color: colors.fgMuted, fontSize: fontSize.xs + 1, lineHeight: 21 },
 	form: { gap: spacing.sm },
 	label: { color: colors.fgMuted, fontSize: fontSize.xs, marginTop: spacing.xs },
@@ -172,7 +169,7 @@ const styles = StyleSheet.create({
 		justifyContent: 'center',
 		gap: spacing.sm,
 		minHeight: 48,
-		borderRadius: radius.md,
+		borderRadius: radius.pill,
 		backgroundColor: colors.accent,
 	},
 	loginButtonPressed: { backgroundColor: colors.accentPressed },

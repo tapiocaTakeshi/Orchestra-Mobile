@@ -225,8 +225,6 @@ const EVENTS_PAGE = 500;
 const MAX_DIFF_LINES = 1_000;
 
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
-/** 空の画面の見出しだけに使うセリフ体 (Claude のアプリの見出しの雰囲気に寄せる。端末標準のフォントで依存は増やさない) */
-const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia, serif' });
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
@@ -1129,7 +1127,8 @@ const TypingBubble = ({ status, since }: { status: CloudSessionStatus; since: st
 };
 
 /**
- * ツールの実行は「● 名前(引数)」と「⎿ 出力の 1 行目 … +N 行」の 2 行にし、押すと出力を全部開く。
+ * ツールの実行は「名前 引数」の 1 行だけにし (Grok Build のアプリと同じ)、押すと出力を全部開く。
+ * 失敗したときだけは、開かなくても分かるように出力の 1 行目も出す。
  */
 const ToolRow = ({ data }: { data: Record<string, unknown> }) => {
 	const [open, setOpen] = useState(false);
@@ -1148,26 +1147,22 @@ const ToolRow = ({ data }: { data: Record<string, unknown> }) => {
 			style={styles.tool}
 		>
 			<View style={styles.line}>
-				<Bullet color={ok ? colors.success : colors.danger} />
 				<Text style={styles.toolCall} numberOfLines={open ? undefined : 1}>
-					<Text style={styles.toolName}>{parts.name}</Text>
-					{parts.arg ? <Text style={styles.toolArg}>({parts.arg})</Text> : null}
+					<Text style={[styles.toolName, !ok && { color: colors.danger }]}>{parts.name}</Text>
+					{parts.arg ? <Text style={styles.toolArg}> {parts.arg}</Text> : null}
 				</Text>
 				{duration ? <Text style={styles.toolDuration}>{duration}</Text> : null}
 			</View>
-			<View style={styles.line}>
-				<View style={styles.gutter}><Text style={styles.elbow}>⎿</Text></View>
-				{open ? (
-					<View style={styles.toolOutput}>
-						<Text selectable style={[styles.monoText, !ok && { color: colors.danger }]}>{output || '(出力なし)'}</Text>
-					</View>
-				) : (
-					<Text style={[styles.monoText, styles.flex, !ok && { color: colors.danger }]} numberOfLines={1}>
-						{preview.first || '(出力なし)'}
-						{expandable ? <Text style={styles.moreText}>{preview.more > 0 ? `  … +${preview.more} 行` : '  …'}</Text> : null}
-					</Text>
-				)}
-			</View>
+			{open ? (
+				<View style={styles.toolOutput}>
+					<Text selectable style={[styles.monoText, !ok && { color: colors.danger }]}>{output || '(出力なし)'}</Text>
+				</View>
+			) : !ok ? (
+				<Text style={[styles.monoText, { color: colors.danger }]} numberOfLines={1}>
+					{preview.first || '(出力なし)'}
+					{expandable ? <Text style={styles.moreText}>{preview.more > 0 ? `  … +${preview.more} 行` : '  …'}</Text> : null}
+				</Text>
+			) : null}
 		</Pressable>
 	);
 };
@@ -3077,7 +3072,7 @@ const styles = StyleSheet.create({
 	},
 	welcome: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingVertical: spacing.xl * 2 },
 	welcomeMark: { width: 40, height: 40 },
-	welcomeTitle: { color: colors.fgStrong, fontSize: fontSize.lg, fontWeight: '500', textAlign: 'center', fontFamily: SERIF },
+	welcomeTitle: { color: colors.fgStrong, fontSize: fontSize.lg, fontWeight: '600', textAlign: 'center', letterSpacing: -0.3 },
 	welcomeText: { textAlign: 'center', lineHeight: 21, maxWidth: 320 },
 	listHeader: {
 		flexDirection: 'row',
@@ -3094,15 +3089,13 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 		gap: spacing.md,
 		minHeight: 64,
-		paddingVertical: spacing.md,
-		borderBottomWidth: StyleSheet.hairlineWidth,
-		borderBottomColor: colors.border,
+		paddingVertical: spacing.sm + 2,
 	},
 	rowTop: { gap: spacing.sm },
 	// 題名が第一階層、状態・接続先・料金などは第二階層 (FR-008)
 	rowTitle: { color: colors.fgStrong, fontSize: fontSize.sm, fontWeight: '500' },
 	rowTime: { color: colors.fgFaint, fontSize: fontSize.xs, fontVariant: ['tabular-nums'] },
-	rowMeta: { color: colors.fgMuted, fontSize: fontSize.xs, lineHeight: 18, fontFamily: MONO, marginTop: 2 },
+	rowMeta: { color: colors.fgMuted, fontSize: fontSize.xs, lineHeight: 18, marginTop: 2 },
 	statusDotWrap: { width: 20, alignItems: 'center' },
 
 	// 入力欄 (一覧・詳細で共通)
@@ -3155,13 +3148,13 @@ const styles = StyleSheet.create({
 		backgroundColor: colors.bg,
 	},
 	composerChipWarn: { borderColor: colors.warning, borderStyle: 'dashed' },
-	composerChipText: { flexShrink: 1, color: colors.fgMuted, fontSize: fontSize.xs, fontFamily: MONO },
+	composerChipText: { flexShrink: 1, color: colors.fgMuted, fontSize: fontSize.xs },
 	composerChipTextWarn: { color: colors.warning, fontWeight: '600' },
 	// 送信・停止は主要操作なので、hitSlop に頼らず実寸で 44×44 を確保する (FR-011)
 	sendButton: {
 		width: 44,
 		height: 44,
-		borderRadius: radius.sm,
+		borderRadius: 22,
 		alignItems: 'center',
 		justifyContent: 'center',
 		backgroundColor: colors.accent,
@@ -3192,7 +3185,7 @@ const styles = StyleSheet.create({
 	},
 	detailHeaderTitlePad: { paddingLeft: spacing.md },
 	detailTitle: { color: colors.fgStrong, fontSize: fontSize.sm + 1, fontWeight: '600' },
-	detailSubtitle: { color: colors.fgFaint, fontSize: fontSize.xs, fontFamily: MONO, marginTop: 2 },
+	detailSubtitle: { color: colors.fgFaint, fontSize: fontSize.xs, marginTop: 2 },
 	diffPill: {
 		flexDirection: 'row',
 		alignItems: 'center',
@@ -3266,7 +3259,7 @@ const styles = StyleSheet.create({
 		minHeight: 28,
 	},
 	toolGroupLabel: { flex: 1, color: colors.fgMuted, fontSize: fontSize.xs + 1 },
-	toolGroupLast: { color: colors.fgFaint, fontFamily: MONO, fontSize: fontSize.xs },
+	toolGroupLast: { color: colors.fgFaint, fontSize: fontSize.xs },
 	toolGroupFailed: { color: colors.danger, fontSize: fontSize.xs },
 	toolGroupBody: {
 		gap: spacing.sm,
@@ -3277,9 +3270,9 @@ const styles = StyleSheet.create({
 		borderLeftColor: colors.border,
 	},
 	tool: { gap: 2 },
-	toolCall: { flex: 1, fontFamily: MONO, fontSize: fontSize.xs + 1, lineHeight: 20 },
-	toolName: { color: colors.fgStrong, fontWeight: '700' },
-	toolArg: { color: colors.fgMuted },
+	toolCall: { flex: 1, fontSize: fontSize.xs + 1, lineHeight: 20 },
+	toolName: { color: colors.fg },
+	toolArg: { color: colors.fgFaint },
 	toolDuration: { color: colors.fgFaint, fontSize: fontSize.xs, lineHeight: 22, marginLeft: spacing.sm },
 	toolOutput: {
 		flex: 1,
