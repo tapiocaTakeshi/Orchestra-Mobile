@@ -119,10 +119,10 @@ export const priorityLabel = (priority: KanbanPriority): string => {
 
 export const priorityColor = (priority: KanbanPriority): string => {
 	switch (priority) {
-		case 'urgent': return '#ef4444';
-		case 'high': return '#f59e0b';
-		case 'normal': return '#3b82f6';
-		case 'low': return '#8b95a5';
+		case 'urgent': return '#fc6b83';
+		case 'high': return '#e0af68';
+		case 'normal': return '#599ce7';
+		case 'low': return '#8f8f8f';
 	}
 };
 
@@ -131,7 +131,7 @@ export const priorityColor = (priority: KanbanPriority): string => {
  * 同じラベルは IDE でもスマホでも同じ色で出る。
  */
 export const labelColor = (label: string): string => {
-	const palette = ['#3b82f6', '#8b5cf6', '#ec4899', '#10b981', '#f59e0b', '#06b6d4', '#f43f5e', '#84cc16'];
+	const palette = ['#599ce7', '#a78bda', '#d98bb5', '#72b98a', '#e0af68', '#5fb3c4', '#e58a7b', '#a3b86c'];
 	let hash = 0;
 	for (let i = 0; i < label.length; i++) hash = (hash * 31 + label.charCodeAt(i)) | 0;
 	return palette[Math.abs(hash) % palette.length];

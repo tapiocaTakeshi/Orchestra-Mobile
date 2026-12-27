@@ -137,9 +137,9 @@ describe('checklistProgress and allLabels', () => {
 describe('labelColor', () => {
 	it('gives the same colour as the desktop board for the same label', () => {
 		// 値はデスクトップ (kanban-tsx/shared.tsx の labelColor) で出る色
-		expect(labelColor('bug')).toBe('#f59e0b');
-		expect(labelColor('docs')).toBe('#10b981');
-		expect(labelColor('バグ')).toBe('#3b82f6');
+		expect(labelColor('bug')).toBe('#e0af68');
+		expect(labelColor('docs')).toBe('#72b98a');
+		expect(labelColor('バグ')).toBe('#599ce7');
 	});
 
 	it('is stable across calls', () => {
