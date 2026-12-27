@@ -91,6 +91,7 @@ import {
 	usePullRequestInfo,
 } from '../components/CloudPullRequest';
 import { Markdown } from '../components/Markdown';
+import { CloudMediaView } from '../components/CloudMediaView';
 import { ParallelLogView } from '../components/ParallelLog';
 import { groupParallelBranches } from '../lib/cloudParallel';
 import { AiLoading } from '../components/AiLoading';
@@ -143,6 +144,8 @@ import {
 	getCloudWorkflowProposal,
 	CloudWorkflowProposal,
 	resolveCloudWorkflowProposal,
+	cloudMediaOf,
+	fetchCloudMedia,
 	fetchCloudEvents,
 	finishedSessions,
 	isActive,
@@ -2220,7 +2223,13 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 
 	/** 返答の中の 1 つ (続けて実行したツールのまとまり、またはイベント)。並列の分岐のレーンの中でも使う */
 	const renderChatItem = (item: ChatItem) => (item.kind === 'tools' ? (
-		<ToolGroup key={`t${item.key}`} events={item.events} />
+		<React.Fragment key={`t${item.key}`}>
+			<ToolGroup events={item.events} />
+			{/* スクリーンショット・録画は、ツールの行を開かなくても見えるようにする */}
+			{item.events.flatMap(e => cloudMediaOf(e.data)).map(media => (
+				<CloudMediaView key={media.id} media={media} load={() => fetchCloudMedia(auth, current.id, media.id)} />
+			))}
+		</React.Fragment>
 	) : (
 		<EventView
 			key={item.event.seq}

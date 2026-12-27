@@ -14,6 +14,8 @@ type WebViewProps = {
 	onShouldStartLoadWithRequest?: (req: { url: string }) => boolean;
 	setSupportMultipleWindows?: boolean;
 	nestedScrollEnabled?: boolean;
+	allowsInlineMediaPlayback?: boolean;
+	allowsFullscreenVideo?: boolean;
 	onMessage?: (event: { nativeEvent: { data: string } }) => void;
 };
 
@@ -49,6 +51,8 @@ export const HtmlPreview = ({ html, style, accessibilityLabel = 'デザインの
 					originWhitelist={['*']}
 					style={styles.fill}
 					nestedScrollEnabled
+					allowsInlineMediaPlayback
+					allowsFullscreenVideo
 					setSupportMultipleWindows={false}
 					// 最初の読み込み (about:blank / data:) だけ通し、リンクで外へ出ない
 					onShouldStartLoadWithRequest={req => /^(about:|data:)/.test(req.url) || req.url === 'about:blank'}

@@ -70,7 +70,8 @@ jest.mock('react-native', () => {
 	const ReactActual = jest.requireActual('react');
 	// AppState (react-native-web) は node 環境では購読を返さないので、常に前面の状態にする
 	const AppState = { currentState: 'active', addEventListener: () => ({ remove: () => undefined }) };
-	return { ...actual, AppState, TextInput: (props: object) => ReactActual.createElement('input-stub', props) };
+	// Image は uri の画像を読み込むときに window を参照する
+	return { ...actual, AppState, Image: (props: object) => ReactActual.createElement('image-stub', props), TextInput: (props: object) => ReactActual.createElement('input-stub', props) };
 });
 const mockToastShow = jest.fn();
 jest.mock('../../components/ui', () => {
@@ -83,6 +84,7 @@ const mockListCloudSessions = jest.fn();
 const mockFetchCloudEvents = jest.fn();
 const mockSendCloudMessage = jest.fn();
 const mockResumeCloudSession = jest.fn();
+const mockFetchCloudMedia = jest.fn();
 jest.mock('../../lib/divisionCloud', () => {
 	const actual = jest.requireActual('../../lib/divisionCloud');
 	return {
@@ -91,6 +93,7 @@ jest.mock('../../lib/divisionCloud', () => {
 		fetchCloudEvents: (...args: unknown[]) => mockFetchCloudEvents(...args),
 		sendCloudMessage: (...args: unknown[]) => mockSendCloudMessage(...args),
 		resumeCloudSession: (...args: unknown[]) => mockResumeCloudSession(...args),
+		fetchCloudMedia: (...args: unknown[]) => mockFetchCloudMedia(...args),
 		// 承認カードの読み込みは通信しない
 		getCloudCommandApproval: async () => null,
 		getCloudApproval: async () => null,
@@ -294,6 +297,23 @@ describe('CloudAgentsScreen セッション詳細の送信失敗と再試行 (FR
 		mockFetchCloudEvents.mockResolvedValue({ events, session });
 		return render({ initialSessionId: 's1' });
 	};
+
+	it('スクリーンショットはツールの行を開かなくても出て、録画は押すまで読み込まない', async () => {
+		mockFetchCloudMedia.mockReset();
+		mockFetchCloudMedia.mockResolvedValue('AAAA');
+		const media = (id: string, mime: string) => [{ id, mime, name: `${id}.x`, size: 3, width: 4, height: 3, caption: id }];
+		const root = await openDetail([
+			{ seq: 1, type: 'tool', data: { name: 'screenshot', ok: true, output: '', media: media('完成画面', 'image/png') }, createdAt: '' },
+			{ seq: 2, type: 'tool', data: { name: 'record_video', ok: true, output: '', media: media('操作の流れ', 'video/mp4') }, createdAt: '' },
+		]);
+		await act(async () => { await Promise.resolve(); });
+		expect(mockFetchCloudMedia.mock.calls.map(c => c[2])).toEqual(['完成画面']);
+		expect(findButtons(root, 'スクリーンショット 完成画面。拡大する')).toHaveLength(1);
+
+		await press(findButtons(root, '録画 操作の流れ を読み込む')[0]);
+		expect(mockFetchCloudMedia.mock.calls.map(c => c[2])).toEqual(['完成画面', '操作の流れ']);
+		expect(root.findAll(n => n.type === ('video' as unknown) && n.props.src === 'data:video/mp4;base64,AAAA')).toHaveLength(1);
+	});
 
 	it('通常送信の失敗: 入力文が残り、理由と再試行が出る。再試行は同じ本文を送り、成功で表示を消す', async () => {
 		const root = await openDetail();
