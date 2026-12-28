@@ -9,7 +9,7 @@
  *   - 新規      … 指示・並列数 (1〜10)・出どころ (Git リポジトリ / 空のフォルダ)・モデル。
  *                 リポジトリは GitHub と連携していれば一覧から選べる (非公開も可)。URL の直接入力も残してある
  *   - モデル    … デスクトップのモデルの選択と同じく "Division Project · <プロジェクト>" が先頭。選ぶとリーダーが
- *                 役割ごとに分担するマルチエージェントで動く。続けて既定 (プロジェクトの coder)・直接指定。前回の選択を覚える
+ *                 役割ごとに分担するマルチエージェントで動く。続けて既定 (プロジェクトの coder)・単独モデルの一覧。前回の選択を覚える
  *   - 詳細      … ログ (指示・返答・ツール実行・状態) を 2 秒ごとに差分取得、変更ファイルと差分 (読むだけ)。
  *                 Division Project では計画 (チェックリスト)・タスクの見出しと結果・返答の役割も出す
  *   - 上の段    … 「プロジェクト」「コスト」「カンバン」へのショートカット (デスクトップと同じくクラウドから辿れる)。
@@ -161,6 +161,7 @@ import {
 	listPollInterval,
 	mergeEvents,
 	modelSelectionIssue,
+	singleModelName,
 	outputPreview,
 	pausedReviewSeq,
 	resolveCloudApproval,
@@ -488,9 +489,9 @@ type Draft = {
 	manualUrl: boolean;
 	repoUrl: string;
 	branch: string;
-	/** モデルの選び方 (Division Project / 既定 / 直接指定) */
+	/** モデルの選び方 (Division Project / 既定 / 単独のモデル) */
 	modelMode: CloudModelSelection['mode'];
-	/** 直接指定のモデル (provider/model) */
+	/** 単独のモデル (provider/model) */
 	model: string;
 	title: string;
 	/**
@@ -580,7 +581,7 @@ const draftSourceLabel = (draft: Draft, mode: RepoMode): string => {
 /** 入力欄の下のチップに出すモデル。 */
 const draftModelLabel = (draft: Draft, projects: CloudProjectOption[]): string => {
 	if (draft.modelMode === 'division') return `Division Project${draft.projectId ? ` · ${projectLabel(projects, draft.projectId)}` : ''}`;
-	if (draft.modelMode === 'custom') return draft.model.trim() || 'モデルを指定';
+	if (draft.modelMode === 'custom') return singleModelName(draft.model);
 	return '既定のモデル';
 };
 
@@ -764,6 +765,7 @@ const LaunchOptionsSheet = ({ auth, github, projects, draft, onChange, onGoalLoo
 				<View style={styles.field}>
 					<SectionTitle>モデルを選ぶ</SectionTitle>
 					<CloudModelPicker
+						auth={auth}
 						projects={projects}
 						value={modelSelectionOf(draft)}
 						onChange={next => onChange(d => ({ ...d, modelMode: next.mode, model: next.model, projectId: next.projectId }))}
@@ -803,7 +805,7 @@ const LaunchOptionsSheet = ({ auth, github, projects, draft, onChange, onGoalLoo
 							? 'モデルに Division Project を選んでいるので、そのプロジェクトに固定しています (変えるときはモデルの欄から)。'
 							: undefined}
 						hint={draft.modelMode === 'custom' && draft.model.trim()
-							? '直接指定したモデルで動きます (プロジェクトのコーダーより優先)。'
+							? '選んだ単独のモデルで動きます (プロジェクトのコーダーより優先)。'
 							: '選んだプロジェクトの「コーダー」に割り当てたモデルで動きます。'}
 					/>
 				</View>

@@ -25,6 +25,8 @@ import {
 	launchSessions,
 	modelOptionKey,
 	modelSelectionIssue,
+	singleModelName,
+	singleModelOption,
 	taskHeaderLabel,
 	toCloudPlan,
 	toCloudTaskEvent,
@@ -122,13 +124,13 @@ describe('model picker options', () => {
 		{ id: 'p2', name: 'Blog' },
 	];
 
-	it('lists Division Projects first, then the default, then manual input', () => {
+	it('lists Division Projects first, then the default', () => {
 		const options = cloudModelOptions(projects);
-		expect(options.map(o => o.key)).toEqual(['division:p1', 'division:p2', 'default', 'custom']);
+		expect(options.map(o => o.key)).toEqual(['division:p1', 'division:p2', 'default']);
 		expect(options[0]).toMatchObject({ mode: 'division', label: 'Division Project · Shop', projectId: 'p1', active: true });
 		expect(options[1].active).toBeUndefined();
 		expect(options[2].label).toBe(DEFAULT_MODEL_LABEL);
-		expect(cloudModelOptions([]).map(o => o.key)).toEqual(['default', 'custom']);
+		expect(cloudModelOptions([]).map(o => o.key)).toEqual(['default']);
 	});
 
 	it('keeps a selected project that is no longer listed visible', () => {
@@ -146,6 +148,10 @@ describe('model picker options', () => {
 		const def = applyModelOption(division, cloudModelOptions(projects).find(o => o.mode === 'default')!);
 		expect(def).toEqual({ mode: 'default', model: 'a/b', projectId: 'p1' });
 		expect(modelOptionKey(def)).toBe('default');
+		const single = applyModelOption(def, singleModelOption('perplexity/perplexity/sonar', 'Sonar'));
+		expect(single).toEqual({ mode: 'custom', model: 'perplexity/perplexity/sonar', projectId: 'p1' });
+		expect(modelOptionKey(single)).toBe('custom:perplexity/perplexity/sonar');
+		expect(singleModelName(single.model)).toBe('perplexity/sonar');
 	});
 
 	it('builds the launch fields for each mode', () => {
@@ -156,7 +162,7 @@ describe('model picker options', () => {
 		expect(launchModelFields({ mode: 'custom', model: '  ', projectId: 'p2' })).toEqual({ projectId: 'p2' });
 	});
 
-	it('requires a project for a Division Project (also when typed by hand)', () => {
+	it('requires a project for a Division Project (also in an old hand-typed selection)', () => {
 		expect(modelSelectionIssue({ mode: 'division', model: '', projectId: '' })).toContain('プロジェクト');
 		expect(modelSelectionIssue({ mode: 'custom', model: 'division-project', projectId: '' })).toContain('プロジェクト');
 		expect(modelSelectionIssue({ mode: 'custom', model: 'division-project', projectId: 'p1' })).toBeNull();
@@ -168,6 +174,7 @@ describe('model picker options', () => {
 		expect(toModelSelection({ mode: 'division', projectId: 'p1' })).toEqual({ mode: 'division', model: '', projectId: 'p1' });
 		expect(toModelSelection({ mode: 'custom', model: 'a/b', projectId: 3 })).toEqual({ mode: 'custom', model: 'a/b', projectId: '' });
 		expect(toModelSelection({ mode: 'division', projectId: '' })).toBeNull();
+		expect(toModelSelection({ mode: 'custom', model: ' ', projectId: 'p1' })).toEqual({ mode: 'default', model: '', projectId: 'p1' });
 		expect(toModelSelection({ mode: 'other' })).toBeNull();
 		expect(toModelSelection(null)).toBeNull();
 		expect(toModelSelection('division')).toBeNull();

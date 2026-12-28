@@ -1819,38 +1819,41 @@ export const launchSessions = async (session: DivisionSession, input: LaunchInpu
  * モデルの選び方。デスクトップのモデルの選択と同じく Division Project を先頭に置く。
  *   division … Division Project (マルチエージェント)。model = 'division-project' と、そのプロジェクトの projectId を送る
  *   default  … 既定。model を送らない (プロジェクトを選んでいればそのコーダー、無ければサーバーの既定)
- *   custom   … provider/model を直接入力 (上級者向け)
+ *   custom   … 単独のモデル。一覧 (divisionModels.ts) から選んだ provider/model を送る
  */
 export type CloudModelMode = 'division' | 'default' | 'custom';
 
 export type CloudModelSelection = {
 	mode: CloudModelMode;
-	/** custom のときのモデル */
+	/** custom のときのモデル (provider/model) */
 	model: string;
 	/** division ではモデルにした Division Project、それ以外では「プロジェクト」で選んだもの (空なら指定なし) */
 	projectId: string;
 };
 
 export type CloudModelOption = {
-	/** 選択中かを比べるキー (division:<id> / default / custom) */
+	/** 選択中かを比べるキー (division:<id> / default / custom:<model>) */
 	key: string;
 	mode: CloudModelMode;
 	label: string;
 	detail?: string;
 	/** division のときのプロジェクト ID */
 	projectId?: string;
+	/** custom のときのモデル (provider/model) */
+	model?: string;
 	/** PC で有効なプロジェクト */
 	active?: boolean;
 };
 
 export const DEFAULT_MODEL_LABEL = '既定 (プロジェクトの coder ロール)';
-export const CUSTOM_MODEL_LABEL = 'モデルを直接指定';
 
-export const modelOptionKey = (selection: Pick<CloudModelSelection, 'mode' | 'projectId'>): string =>
-	selection.mode === 'division' ? `division:${selection.projectId}` : selection.mode;
+export const modelOptionKey = (selection: CloudModelSelection): string => {
+	if (selection.mode === 'division') return `division:${selection.projectId}`;
+	return selection.mode === 'custom' ? `custom:${selection.model}` : selection.mode;
+};
 
 /**
- * モデルの選択肢。プロジェクトごとの "Division Project · <名前>" (一覧の順)、既定、直接指定の順。
+ * モデルの選択肢。プロジェクトごとの "Division Project · <名前>" (一覧の順)、既定の順。単独のモデルは singleModelOption。
  * selectedProjectId (いま division で選んでいるもの) が一覧に無ければ、見失わないよう先頭に足す。
  */
 export const cloudModelOptions = (
@@ -1878,15 +1881,21 @@ export const cloudModelOptions = (
 	return [
 		...division,
 		{ key: 'default', mode: 'default', label: DEFAULT_MODEL_LABEL, detail: 'プロジェクトを選べばその coder、無ければサーバーの既定' },
-		{ key: 'custom', mode: 'custom', label: CUSTOM_MODEL_LABEL, detail: 'provider/model を入力 (上級者向け)' },
 	];
 };
 
-/** 選択肢を選んだあとの選択。division はそのプロジェクトにし、ほかはプロジェクトとモデルの入力を残す。 */
+/** 単独のモデルの選択肢。 */
+export const singleModelOption = (model: string, label: string, detail?: string): CloudModelOption =>
+	({ key: `custom:${model}`, mode: 'custom', label, model, ...(detail ? { detail } : {}) });
+
+/** 'provider/model' のモデルの部分 (モデル ID 自体に / が入ることもある)。 */
+export const singleModelName = (model: string): string => model.slice(model.indexOf('/') + 1);
+
+/** 選択肢を選んだあとの選択。division はそのプロジェクト、custom はそのモデルにし、ほかの値は残す。 */
 export const applyModelOption = (current: CloudModelSelection, option: CloudModelOption): CloudModelSelection =>
 	option.mode === 'division'
 		? { ...current, mode: 'division', projectId: option.projectId ?? '' }
-		: { ...current, mode: option.mode };
+		: { ...current, mode: option.mode, ...(option.model ? { model: option.model } : {}) };
 
 /** 起動に送る model と projectId。 */
 export const launchModelFields = (selection: CloudModelSelection): { model?: string; projectId?: string } => {
@@ -1914,9 +1923,11 @@ export const toModelSelection = (raw: unknown): CloudModelSelection | null => {
 	if (!raw || typeof raw !== 'object') return null;
 	const r = raw as Record<string, unknown>;
 	if (r.mode !== 'division' && r.mode !== 'default' && r.mode !== 'custom') return null;
+	const model = typeof r.model === 'string' ? r.model.trim() : '';
 	const selection: CloudModelSelection = {
-		mode: r.mode,
-		model: typeof r.model === 'string' ? r.model : '',
+		// 直接入力だったころの「空欄」は既定と同じ
+		mode: r.mode === 'custom' && !model ? 'default' : r.mode,
+		model,
 		projectId: typeof r.projectId === 'string' ? r.projectId : '',
 	};
 	return modelSelectionIssue(selection) ? null : selection;
