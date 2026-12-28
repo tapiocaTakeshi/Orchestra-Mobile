@@ -279,7 +279,7 @@ src/state/tuningStorage.ts     ルーティング方針の保存
 src/components/ui.tsx          共通の UI 部品
 src/components/GitHubRepoPicker.tsx    GitHub 連携とリポジトリ / ブランチ選び (クラウドの新規・カンバンのクラウド実行)
 src/components/CloudProjectPicker.tsx  クラウドエージェントのプロジェクト選び
-src/components/CloudModelPicker.tsx    クラウドエージェントのモデル選び (Division Project / 既定 / 直接指定)
+src/components/CloudModelPicker.tsx    クラウドエージェントのモデル選び (Division Project / 既定 / 単独モデルの一覧)
 src/theme.ts                   色・余白・角丸 (デスクトップの既定テーマ Orchestra Dark と同じ色)
 src/screens/                   各画面 (ログイン / 接続先一覧 / 手動接続 / チャット / 各ページ)
 ```
@@ -349,14 +349,16 @@ Division の「どの役割をどのモデルに振るか」という組み合�
     プロジェクトを指定したセッションは、一覧と詳細にプロジェクト名が出ます。
   - **モデル**: デスクトップの IDE のモデルの選択と同じく、先頭に **「Division Project · <プロジェクト名>」** が
     プロジェクトごとに並びます (一覧は上の「プロジェクト」と同じく PC の一覧か Supabase)。続けて
-    「既定 (プロジェクトの coder ロール)」と、`provider/model` を入力する「モデルを直接指定」(上級者向け)。
+    「既定 (プロジェクトの coder ロール)」と、1 つのモデルだけで動かす「単独モデル」の一覧。
     - **Division Project** を選ぶと、そのプロジェクトのチームで動きます (`model: "division-project"` と `projectId`)。
       プロジェクトのリーダーが指示を役割ごとのタスクに分け、各タスクをその役割に割り当てたモデルがサンドボックスで
       順に進め、最後にまとめます。このとき「プロジェクト」の欄はモデルで選んだプロジェクトに固定され (鍵の印)、
       食い違うことはありません。Division Project なのにプロジェクトが無い組み合わせは起動できません
       (サーバーも 400 を返します)。役割の割り当てが無いプロジェクトはサーバーが断ります。
     - **既定**: モデルを送りません。プロジェクトを選んでいればそのコーダー、無ければサーバーの既定のモデルです。
-    - **直接指定**: 入力したモデルがプロジェクトのコーダーより優先されます (空欄なら既定と同じ)。
+    - **単独モデル**: `GET /api/models` の登録モデルをプロバイダーごとに並べ、開いて選びます (`model: "provider/model"`)。
+      プロジェクトのコーダーより優先されます。画像・動画・音声などエージェントとして動かせないモデル、料金が未設定の
+      モデル (`billable: false`)、日付なしの同じモデルがある日付つきの版は出しません (`src/lib/divisionModels.ts`)。
     - 前回選んだモデル (Division Project ならそのプロジェクト) はアカウントごとに端末に保存し
       (AsyncStorage、ログインし直した別アカウントには持ち越しません)、次に開いたとき選ばれた状態になります。
       プロジェクトが一覧から消えていても「Division Project · プロジェクト <ID の先頭>」として残るので、選び直せます。
