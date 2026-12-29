@@ -64,7 +64,7 @@ export const HtmlPreview = ({ html, style, accessibilityLabel = 'デザインの
 					srcDoc: html,
 					title: accessibilityLabel,
 					sandbox: 'allow-scripts',
-					style: { border: 'none', width: '100%', height: '100%', backgroundColor: '#fff' },
+					style: { border: 'none', width: '100%', height: '100%', backgroundColor: colors.paper },
 				})
 			)}
 		</View>
@@ -72,6 +72,6 @@ export const HtmlPreview = ({ html, style, accessibilityLabel = 'デザインの
 };
 
 const styles = StyleSheet.create({
-	frame: { overflow: 'hidden', borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: '#fff' },
-	fill: { flex: 1, backgroundColor: '#fff' },
+	frame: { overflow: 'hidden', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.paper },
+	fill: { flex: 1, backgroundColor: colors.paper },
 });

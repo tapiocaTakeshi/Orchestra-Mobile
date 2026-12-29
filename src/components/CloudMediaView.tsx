@@ -9,7 +9,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Modal, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { cloudErrorText, CloudMedia } from '../lib/divisionCloud';
-import { colors, radius, spacing } from '../theme';
+import { MIN_TOUCH, colors, fontSize, radius, spacing } from '../theme';
 import { HtmlPreview } from './HtmlPreview';
 import { Icon, IconButton, useToast } from './ui';
 
@@ -82,7 +82,7 @@ export const CloudMediaView = ({ media, load }: { media: CloudMedia; load: () =>
 				</Pressable>
 			) : state === 'ready' ? (
 				Platform.OS === 'web'
-					? React.createElement('video', { src: uri, controls: true, muted: true, playsInline: true, 'aria-label': `${kindLabel} ${label}`, style: { ...frame, borderRadius: radius.sm, backgroundColor: '#000' } })
+					? React.createElement('video', { src: uri, controls: true, muted: true, playsInline: true, 'aria-label': `${kindLabel} ${label}`, style: { ...frame, borderRadius: radius.md, backgroundColor: colors.media } })
 					: <HtmlPreview html={videoHtml(media.mime, base64)} style={[styles.video, frame]} accessibilityLabel={`${kindLabel} ${label}`} />
 			) : (
 				<Pressable
@@ -90,7 +90,7 @@ export const CloudMediaView = ({ media, load }: { media: CloudMedia; load: () =>
 					accessibilityLabel={state === 'loading' ? `${kindLabel} ${label} を読み込み中` : `${kindLabel} ${label} を読み込む`}
 					disabled={state === 'loading'}
 					onPress={() => void start()}
-					style={[styles.frame, styles.placeholder, frame]}
+					style={({ pressed }) => [styles.frame, styles.placeholder, frame, pressed && styles.pressed]}
 				>
 					<Icon name={state === 'error' ? 'alert-circle' : media.kind === 'video' ? 'play' : 'image'} size={18} color={state === 'error' ? colors.danger : colors.fgMuted} />
 					<Text style={[styles.hint, state === 'error' && { color: colors.danger }]}>
@@ -115,12 +115,13 @@ export const CloudMediaView = ({ media, load }: { media: CloudMedia; load: () =>
 
 const styles = StyleSheet.create({
 	root: { gap: spacing.xs, marginVertical: spacing.xs },
-	frame: { borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgElevated },
-	video: { backgroundColor: '#000' },
-	placeholder: { alignItems: 'center', justifyContent: 'center', gap: spacing.xs, padding: spacing.sm },
-	hint: { color: colors.fgMuted, fontSize: 12, textAlign: 'center' },
-	captionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-	caption: { color: colors.fgFaint, fontSize: 12, flexShrink: 1 },
-	full: { flex: 1, backgroundColor: '#000', justifyContent: 'center' },
+	frame: { borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgElevated },
+	video: { backgroundColor: colors.media },
+	placeholder: { alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.md, backgroundColor: colors.bgSunken },
+	pressed: { backgroundColor: colors.bgHover },
+	hint: { color: colors.fgMuted, fontSize: fontSize.xs, lineHeight: 18, textAlign: 'center' },
+	captionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: MIN_TOUCH },
+	caption: { color: colors.fgFaint, fontSize: fontSize.xs, lineHeight: 18, flexShrink: 1 },
+	full: { flex: 1, backgroundColor: colors.media, justifyContent: 'center' },
 	fullImage: { width: '100%', height: '100%' },
 });

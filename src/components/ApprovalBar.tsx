@@ -8,7 +8,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { Icon } from './ui';
-import { colors, fontSize, spacing } from '../theme';
+import { MIN_TOUCH, colors, fontSize, spacing, withAlpha } from '../theme';
 
 export const APPROVAL_BAR_LABEL = 'ツールの実行が確認待ちです。チャットへ';
 
@@ -19,7 +19,7 @@ export const ApprovalBar = ({ onPress }: { onPress: () => void }) => (
 		onPress={onPress}
 		style={styles.approvalBar}
 	>
-		<Icon name='pause-circle' size={14} color={colors.warning} />
+		<Icon name='pause-circle' size={16} color={colors.warning} />
 		<Text style={styles.approvalText}>ツールの実行が確認待ちです</Text>
 		<Text style={styles.approvalLink}>チャットへ</Text>
 		<Icon name='chevron-right' size={14} color={colors.fg} />
@@ -31,14 +31,14 @@ const styles = StyleSheet.create({
 		flexDirection: 'row',
 		alignItems: 'center',
 		gap: spacing.sm,
-		minHeight: 44,
-		paddingVertical: spacing.xs,
+		minHeight: MIN_TOUCH,
+		paddingVertical: spacing.sm,
 		paddingHorizontal: spacing.lg,
-		backgroundColor: colors.bgSidebar,
-		borderBottomWidth: StyleSheet.hairlineWidth,
-		borderBottomColor: colors.border,
+		backgroundColor: colors.warningSoft,
+		borderBottomWidth: 1,
+		borderBottomColor: withAlpha(colors.warning, '66'),
 	},
-	approvalText: { flex: 1, color: colors.fg, fontSize: fontSize.xs + 1 },
-	// accentText は bgSidebar 上で 4.26:1 と足りないため、濃い文字色＋下線と矢印で導線を示す
+	approvalText: { flex: 1, color: colors.fgStrong, fontSize: fontSize.xs + 1 },
+	// 色だけに頼らず、下線と矢印で導線を示す
 	approvalLink: { color: colors.fgStrong, fontSize: fontSize.xs + 1, fontWeight: '600', textDecorationLine: 'underline' },
 });
