@@ -10,17 +10,18 @@
 export const colors = {
 	bg: '#141414', // 画面の地
 	bgSidebar: '#191919', // ナビゲーションドロワーの地
-	bgElevated: '#191919', // 入力欄の箱・カード
-	bgInput: '#191919', // 1 行の入力欄
-	bgHover: '#262626', // 押したとき・選択中・自分の吹き出し
-	border: '#272727', // 白 8% を地に重ねた色
-	borderStrong: '#3a3a3a',
+	bgElevated: '#1e1e1e', // 入力欄の箱・カード
+	bgInput: '#1e1e1e', // 1 行の入力欄
+	bgHover: '#292929', // 押したとき・選択中・自分の吹き出し
+	bgSunken: '#101010', // 読み込み枠など、一段沈んだ面
+	border: '#333333', // 区切りの細線
+	borderStrong: '#696969', // 操作できる部品の縁 (bg・bgElevated の上で 3:1 以上)
 
 	fg: '#e1e1e1', // 本文
 	fgStrong: '#fcfcfc', // 見出し
 	fgMuted: '#c2c2c2',
 	// プレースホルダ・補足。地 (bg) だけでなく、ドロワー (bgSidebar)・押したとき (bgHover) の上でも 4.5:1 を保つ
-	fgFaint: '#8f8f8f',
+	fgFaint: '#9a9a9a',
 
 	// 主な操作の塗り。色は使わず白にする
 	accent: '#fcfcfc',
@@ -28,7 +29,7 @@ export const colors = {
 	/** accent の塗りの上に置く文字・アイコン */
 	onAccent: '#141414',
 	/** リンク・印の文字色 */
-	accentText: '#7aa6da',
+	accentText: '#8fb8e8',
 
 	success: '#72b98a',
 	warning: '#e0af68', // 「確認待ち」のドット
@@ -36,6 +37,16 @@ export const colors = {
 	warningText: '#e0af68',
 	danger: '#fc6b83',
 	running: '#599ce7', // 「作業中」の印
+
+	// 状態を示す面の薄い地
+	successSoft: '#1f3226',
+	warningSoft: '#352a18',
+	dangerSoft: '#382027',
+
+	/** 画像・動画の後ろの地 */
+	media: '#000000',
+	/** デザインの HTML を描く紙の地 */
+	paper: '#ffffff',
 
 	/** ドロワーの後ろの半透明の地 */
 	scrim: 'rgba(0, 0, 0, 0.6)',
@@ -93,6 +104,15 @@ export const spacing = {
 	md: 12,
 	lg: 16,
 	xl: 24,
+} as const;
+
+/** 押せる部品の最小の高さ。 */
+export const MIN_TOUCH = 44;
+
+/** 広い画面でのページの最大幅。wide は横に広く使うページ (カンバン・文書) 用。 */
+export const layout = {
+	content: 840,
+	wide: 1120,
 } as const;
 
 /** 角は少し大きめに丸める。ボタンと入力欄は pill (両端が半円) にする。 */

@@ -8,7 +8,7 @@
 import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Button, ErrorBanner, Input, Muted, Row } from './ui';
-import { colors, fontSize, radius, spacing, withAlpha } from '../theme';
+import { colors, fontSize, radius, spacing } from '../theme';
 import type { DocumentAiEditProposal, DocumentAiEditRequest } from '../lib/divisionCloud';
 import { applyAiEditProposal } from '../lib/divisionCloud';
 
@@ -111,13 +111,13 @@ export const AiEditPanel = ({ value, selection, what, aiEdit, onApply, errorText
 };
 
 const styles = StyleSheet.create({
-	box: { gap: spacing.sm, padding: spacing.sm, borderRadius: radius.sm, borderWidth: 1, borderColor: withAlpha(colors.accent, '44'), backgroundColor: withAlpha(colors.accent, '0a') },
+	box: { gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgElevated },
 	title: { color: colors.fgStrong, fontSize: fontSize.sm, fontWeight: '600' },
 	model: { color: colors.fgFaint, fontSize: fontSize.xs, fontWeight: '400' },
-	label: { color: colors.fgMuted, fontSize: fontSize.xs },
-	code: { fontFamily: MONO, fontSize: fontSize.xs + 1, lineHeight: 18, padding: spacing.sm, borderRadius: radius.sm },
-	removed: { color: colors.fg, backgroundColor: withAlpha(colors.danger, '14'), textDecorationLine: 'line-through' },
-	added: { color: colors.fgStrong, backgroundColor: withAlpha(colors.success, '1a') },
+	label: { color: colors.fgMuted, fontSize: fontSize.xs, fontWeight: '600' },
+	code: { fontFamily: MONO, fontSize: fontSize.xs + 1, lineHeight: 20, padding: spacing.sm, borderRadius: radius.sm, borderLeftWidth: 3 },
+	removed: { color: colors.fg, backgroundColor: colors.dangerSoft, borderLeftColor: colors.danger, textDecorationLine: 'line-through' },
+	added: { color: colors.fgStrong, backgroundColor: colors.successSoft, borderLeftColor: colors.success },
 	instruction: { minHeight: 56, textAlignVertical: 'top' },
 	banner: { marginVertical: 0 },
 	actions: { gap: spacing.sm, flexWrap: 'wrap' },

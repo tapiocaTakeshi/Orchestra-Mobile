@@ -35,7 +35,7 @@ import { SocialScreen } from './src/screens/SocialScreen';
 import { TuningScreen } from './src/screens/TuningScreen';
 import { AppProvider, useApp } from './src/state/AppContext';
 import { DivisionAuthProvider, useDivisionAuth } from './src/state/DivisionAuthContext';
-import { colors } from './src/theme';
+import { colors, layout } from './src/theme';
 
 const PageContent = ({ page, onOpenPage, cloudSessionId }: { page: PageKey; onOpenPage: OpenPage; cloudSessionId: string | null }) => {
 	switch (page) {
@@ -145,8 +145,11 @@ const Shell = () => {
 				{awaitingApproval ? (
 					<ApprovalBar onPress={() => { setPcChatOpen(true); setPage(null); }} />
 				) : null}
-				{/* key: 重なりか開くセッションが変わったら作り直す (カンバンの「クラウドで開く」で、開くセッションを渡し直す) */}
-				<PageContent key={`${visibleStack.length}:${openPage}:${cloudSessionId ?? ''}`} page={openPage} onOpenPage={pushFromPage} cloudSessionId={cloudSessionId} />
+				{/* 広い画面では行が長くなりすぎないよう中央に寄せる */}
+				<View style={[styles.page, (openPage === 'kanban' || openPage === 'documents') && styles.pageWide]}>
+					{/* key: 重なりか開くセッションが変わったら作り直す (カンバンの「クラウドで開く」で、開くセッションを渡し直す) */}
+					<PageContent key={`${visibleStack.length}:${openPage}:${cloudSessionId ?? ''}`} page={openPage} onOpenPage={pushFromPage} cloudSessionId={cloudSessionId} />
+				</View>
 			</BackProvider>
 		);
 	} else {
@@ -194,5 +197,14 @@ const styles = StyleSheet.create({
 	},
 	body: {
 		flex: 1,
+	},
+	page: {
+		flex: 1,
+		width: '100%',
+		maxWidth: layout.content,
+		alignSelf: 'center',
+	},
+	pageWide: {
+		maxWidth: layout.wide,
 	},
 });
