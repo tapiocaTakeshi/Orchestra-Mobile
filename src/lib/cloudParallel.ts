@@ -127,13 +127,10 @@ export const groupParallelBranches = (blocks: ChatBlock[], events: CloudSessionE
 		for (const it of items) {
 			if (it.kind !== 'parallel') continue;
 			for (const l of it.lanes) {
-				const replies = l.items
-					.filter((x): x is Extract<ChatItem, { kind: 'event' }> => x.kind === 'event' && x.event.type === 'assistant')
-					.map(x => (typeof x.event.data.text === 'string' ? x.event.data.text : ''))
-					.filter(t => t.trim());
-				const lastTools = [...l.items].reverse().find((x): x is Extract<ChatItem, { kind: 'tools' }> => x.kind === 'tools');
-				const toolName = lastTools ? String(lastTools.events[lastTools.events.length - 1].data.name ?? '') : '';
-				l.text = replies.length ? replies.join('\n\n') : toolName ? `🔧 ${toolName}` : '';
+				const log = l.items.flatMap(x => (x.kind === 'work' ? x.events : [x.event])).filter(e => e.type === 'assistant' || e.type === 'tool');
+				const replies = log.map(e => (e.type === 'assistant' && typeof e.data.text === 'string' ? e.data.text : '')).filter(t => t.trim());
+				const tool = [...log].reverse().find(e => e.type === 'tool');
+				l.text = replies.length ? replies.join('\n\n') : tool ? `🔧 ${String(tool.data.name ?? '')}` : '';
 			}
 		}
 		return { kind: 'agent', key: block.key, items };

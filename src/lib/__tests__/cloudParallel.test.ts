@@ -40,7 +40,7 @@ describe('groupParallelBranches', () => {
 			[1, 2, '調査', '市場を調べる', 'done'],
 			[2, 3, 'デザイン', '画面', 'running'],
 		]);
-		expect(card.lanes[0].items.map(i => (i.kind === 'event' ? i.event.type : i.kind))).toEqual(['task', 'tools', 'assistant', 'task']);
+		expect(card.lanes[0].items.map(i => (i.kind === 'event' ? i.event.type : i.kind))).toEqual(['task', 'work', 'assistant', 'task']);
 		expect(card.lanes[0].text).toBe('調査の結論');
 		expect(card.lanes[0].endedAt! - card.lanes[0].startedAt!).toBe(3000);
 		expect(card.lanes[1].text).toBe('デザイン中');

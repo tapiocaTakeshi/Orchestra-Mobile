@@ -38,7 +38,6 @@ import {
 	BackHandler,
 	Image,
 	KeyboardAvoidingView,
-	Linking,
 	Platform,
 	Pressable,
 	RefreshControl,
@@ -93,7 +92,12 @@ import {
 import { Markdown } from '../components/Markdown';
 import { CloudMediaView } from '../components/CloudMediaView';
 import { ParallelLogView } from '../components/ParallelLog';
-import { groupParallelBranches } from '../lib/cloudParallel';
+import { CloudChatItem, groupParallelBranches } from '../lib/cloudParallel';
+import { cloudTaskGroups } from '../lib/taskList';
+import { cloudWorkEntries, workDuration } from '../lib/workLog';
+import { BottomSheet } from '../components/BottomSheet';
+import { TaskDock, TaskGroups, TaskSide, useTaskSide } from '../components/TaskList';
+import { DetailRow, SiteList, WorkRow, WorkSheet } from '../components/WorkLog';
 import { AiLoading } from '../components/AiLoading';
 import { DocumentView } from '../components/DocumentView';
 import { DocumentList } from '../components/DocumentList';
@@ -114,7 +118,6 @@ import {
 	MAX_SESSION_REPOS,
 	PatchSection,
 	PlanProgress,
-	PlanTaskState,
 	approvalErrorText,
 	approvalEventText,
 	archiveCloudSession,
@@ -162,7 +165,6 @@ import {
 	mergeEvents,
 	modelSelectionIssue,
 	singleModelName,
-	outputPreview,
 	pausedReviewSeq,
 	resolveCloudApproval,
 	reviewOutcomeLabel,
@@ -183,8 +185,6 @@ import {
 	repoLabel,
 	searchedSitesOf,
 	siteLabel,
-	toolCallParts,
-	toolCallSummary,
 	truncateLines,
 	validateBranch,
 	validateRepoUrl,
@@ -196,7 +196,7 @@ import { ChatConnectionBadge, REMOTE_CONNECTION_LABELS } from '../lib/remoteSess
 import { useRemoteDevices } from '../state/useRemoteDevices';
 import { GitHubRepo } from '../lib/divisionGitHub';
 import { CloudProjectOption, projectLabel } from '../lib/divisionProjects';
-import { durationText, oneLine, relativeTimeFromIso } from '../lib/format';
+import { oneLine, relativeTimeFromIso } from '../lib/format';
 import { formatUsdCompact } from '../lib/tuning';
 import { OpenPage, PageKey, canOpenPage } from '../navigation';
 import { notifyRemoteEvent } from '../lib/remoteNotifications';
@@ -1049,13 +1049,8 @@ const SendButton = ({ icon, disabled, loading, accessibilityLabel, accessibility
 // ログ
 // ---------------------------------------------------------------------------
 
-/** 行頭の印 (● / ⎿ / >) の幅。続く本文はこの幅だけ下げて揃える。 */
+/** 行頭の印の幅。続く本文はこの幅だけ下げて揃える。 */
 const GUTTER = 18;
-
-/** 行頭の「●」。色で返答・成功・失敗を分ける。 */
-const Bullet = ({ color = colors.fg }: { color?: string }) => (
-	<View style={styles.gutter}><Text style={[styles.bullet, { color }]}>●</Text></View>
-);
 
 /** 自分の指示は右寄せの吹き出し。 */
 const UserBubble = ({ value }: { value: string }) => (
@@ -1073,149 +1068,15 @@ const AgentTurn = ({ name, children }: { name: string; children: React.ReactNode
 	</View>
 );
 
-/**
- * 続けて実行したツールを「ツールを 3 回実行」の 1 行に畳む (1 回だけならその要約)。押すと 1 つずつの行を開く。
- */
-const ToolGroup = ({ events }: { events: CloudSessionEvent[] }) => {
-	const [open, setOpen] = useState(false);
-	const failed = events.filter(e => e.data.ok === false).length;
-	const last = events[events.length - 1].data;
-	const lastSummary = toolCallSummary(text(last.name), last.args, 60);
-	const label = events.length === 1 ? lastSummary : `ツールを ${events.length} 回実行`;
-	return (
-		<View style={styles.toolGroup}>
-			<Pressable
-				accessibilityRole='button'
-				accessibilityState={{ expanded: open }}
-				accessibilityLabel={`${label}${failed > 0 ? `、${failed} 件失敗` : ''}。${open ? '閉じる' : '詳しく見る'}`}
-				onPress={() => setOpen(v => !v)}
-				style={({ pressed }) => [styles.toolGroupHead, pressed && styles.rowPressed]}
-			>
-				<Icon name='tool' size={13} color={failed > 0 ? colors.danger : colors.fgFaint} />
-				<Text style={styles.toolGroupLabel} numberOfLines={1}>
-					{label}
-					{events.length > 1 && !open ? <Text style={styles.toolGroupLast}>  {lastSummary}</Text> : null}
-				</Text>
-				{failed > 0 ? <Text style={styles.toolGroupFailed}>{failed} 失敗</Text> : null}
-				<Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.fgFaint} />
-			</Pressable>
-			{open ? (
-				<View style={styles.toolGroupBody}>
-					{events.map(event => <ToolRow key={event.seq} data={event.data} />)}
-				</View>
-			) : null}
-		</View>
-	);
-};
-
-/** 「作業中」の吹き出し。点が順に光り、経過時間を数える。 */
-const TypingBubble = ({ status, since }: { status: CloudSessionStatus; since: string }) => {
-	// 経過時間を数え直すためだけの再描画 (1 秒ごと)
-	const [, setTick] = useState(0);
-	useEffect(() => {
-		const timer = setInterval(() => setTick(t => t + 1), 1000);
-		return () => clearInterval(timer);
-	}, []);
-	const started = Date.parse(since);
-	const elapsed = Number.isNaN(started) ? null : Math.max(0, Date.now() - started);
-	const label = status === 'running' ? '作業中' : cloudStatusLabel(status);
-	return (
-		<View style={styles.typing} accessibilityLiveRegion='polite' accessibilityLabel={`${label}…`}>
-			<AiLoading size={24} />
-			<Text style={styles.typingText}>
-				{label}
-				{elapsed !== null ? <Text style={styles.workingElapsed}> · {durationText(elapsed)}</Text> : null}
-			</Text>
-		</View>
-	);
-};
-
-/**
- * ツールの実行は「名前 引数」の 1 行だけにし (Grok Build のアプリと同じ)、押すと出力を全部開く。
- * 失敗したときだけは、開かなくても分かるように出力の 1 行目も出す。
- */
-const ToolRow = ({ data }: { data: Record<string, unknown> }) => {
-	const [open, setOpen] = useState(false);
-	const ok = data.ok !== false;
-	const output = text(data.output);
-	const duration = typeof data.durationMs === 'number' ? durationText(data.durationMs) : null;
-	const parts = toolCallParts(text(data.name), data.args);
-	const preview = useMemo(() => outputPreview(output), [output]);
-	const expandable = preview.more > 0 || output.length > preview.first.length;
-	return (
-		<Pressable
-			accessibilityRole='button'
-			accessibilityState={{ expanded: open }}
-			accessibilityLabel={`ツール ${toolCallSummary(text(data.name), data.args)}。${ok ? '' : '失敗。'}${open ? '出力を閉じる' : '出力を見る'}`}
-			onPress={() => setOpen(v => !v)}
-			style={styles.tool}
-		>
-			<View style={styles.line}>
-				<Text style={styles.toolCall} numberOfLines={open ? undefined : 1}>
-					<Text style={[styles.toolName, !ok && { color: colors.danger }]}>{parts.name}</Text>
-					{parts.arg ? <Text style={styles.toolArg}> {parts.arg}</Text> : null}
-				</Text>
-				{duration ? <Text style={styles.toolDuration}>{duration}</Text> : null}
-			</View>
-			{open ? (
-				<View style={styles.toolOutput}>
-					<Text selectable style={[styles.monoText, !ok && { color: colors.danger }]}>{output || '(出力なし)'}</Text>
-				</View>
-			) : !ok ? (
-				<Text style={[styles.monoText, { color: colors.danger }]} numberOfLines={1}>
-					{preview.first || '(出力なし)'}
-					{expandable ? <Text style={styles.moreText}>{preview.more > 0 ? `  … +${preview.more} 行` : '  …'}</Text> : null}
-				</Text>
-			) : null}
-		</Pressable>
-	);
-};
-
-/**
- * モデルが Web 検索したサイト。「● 検索したサイト (N 件)」と「⎿ 1 件目 … +N 件」の 2 行にし、
- * 押すと全部開く。開いた一覧の各行を押すとブラウザで開く。
- */
+/** モデルが Web 検索したサイト。会話には件数だけ出し、押すと一覧を開く (一覧の各行を押すとブラウザで開く)。 */
 const SearchedSitesRow = ({ sites }: { sites: string[] }) => {
 	const [open, setOpen] = useState(false);
 	if (!sites.length) return null;
 	return (
-		<View style={styles.tool}>
-			<Pressable
-				accessibilityRole='button'
-				accessibilityState={{ expanded: open }}
-				accessibilityLabel={`検索したサイト ${sites.length} 件。${open ? '一覧を閉じる' : '一覧を見る'}`}
-				onPress={() => setOpen(v => !v)}
-				style={styles.line}
-			>
-				<Bullet color={colors.running} />
-				<Text style={styles.toolCall}>
-					<Text style={styles.toolName}>検索したサイト</Text>
-					<Text style={styles.toolArg}> ({sites.length} 件)</Text>
-				</Text>
-			</Pressable>
-			<View style={styles.line}>
-				<View style={styles.gutter}><Text style={styles.elbow}>⎿</Text></View>
-				{open ? (
-					<View style={[styles.toolOutput, styles.siteList]}>
-						{sites.map((url, i) => (
-							<Pressable
-								key={url}
-								accessibilityRole='link'
-								accessibilityLabel={`${siteLabel(url)} を開く`}
-								onPress={() => { void Linking.openURL(url).catch(() => undefined); }}
-							>
-								<Text style={styles.siteLink} numberOfLines={2}>{i + 1}. {siteLabel(url)}</Text>
-							</Pressable>
-						))}
-					</View>
-				) : (
-					<Text style={[styles.monoText, styles.flex]} numberOfLines={1} onPress={() => setOpen(true)}>
-						{siteLabel(sites[0])}
-						{sites.length > 1 ? <Text style={styles.moreText}>{`  … +${sites.length - 1} 件`}</Text> : null}
-					</Text>
-				)}
-			</View>
-		</View>
+		<>
+			<DetailRow icon='globe' label={`検索したサイト ${sites.length} 件`} detail={siteLabel(sites[0])} onPress={() => setOpen(true)} />
+			{open ? <BottomSheet title='検索したサイト' subtitle={`${sites.length} 件`} onClose={() => setOpen(false)}><SiteList sites={sites} /></BottomSheet> : null}
+		</>
 	);
 };
 
@@ -1230,62 +1091,21 @@ const RoleChip = ({ label }: { label: string }) => (
 	</View>
 );
 
-const PLAN_STATE_LABELS: Record<PlanTaskState, string> = {
-	pending: '未着手',
-	running: '実行中',
-	done: '完了',
-	failed: '失敗',
-	interrupted: '中断',
-};
-
-/** チェックリストの印 (Claude Code の Todo と同じく四角)。☑ 完了 / ☒ 失敗 / くるくる 実行中 / ☐ 未着手 / ⊟ 中断。 */
-const PlanMarker = ({ state }: { state: PlanTaskState }) => (
-	<View style={styles.planMarker}>
-		{state === 'done' ? <Icon name='check-square' size={14} color={colors.success} />
-			: state === 'failed' ? <Icon name='x-square' size={14} color={colors.danger} />
-				: state === 'running' ? <AiLoading size={15} />
-					: state === 'interrupted' ? <Icon name='minus-square' size={14} color={colors.fgFaint} />
-						: <Icon name='square' size={14} color={colors.fgFaint} />}
-	</View>
-);
-
-const PlanCard = ({ progress }: { progress: PlanProgress }) => {
-	const total = progress.items.length;
+/** 計画。会話には件数だけ出し、押すと中身を開く (いまの計画は入力欄の上にも出ている)。 */
+const PlanRow = ({ progress }: { progress: PlanProgress }) => {
+	const [open, setOpen] = useState(false);
+	const { items, done, failed, leaderModel } = progress;
 	return (
-		<View style={styles.plan} accessibilityLabel={`計画 ${total} タスク、${progress.done} 件完了`}>
-			<View style={styles.line}>
-				<View style={styles.gutter}><Icon name='list' size={14} color={colors.accentText} /></View>
-				<Text style={styles.planTitle}>
-					計画
-					<Text style={styles.planCount}>  {progress.done}/{total} 完了{progress.failed > 0 ? ` · ${progress.failed} 失敗` : ''}</Text>
-				</Text>
-			</View>
-			{progress.leaderModel ? <Text style={[styles.planMeta, styles.indent]} numberOfLines={1}>リーダー: {progress.leaderModel}</Text> : null}
-			{total === 0 ? <Muted style={styles.indent}>タスクはありません。</Muted> : null}
-			{progress.items.map((item, i) => (
-				<View
-					key={`${item.index}-${i}`}
-					style={styles.line}
-					accessibilityLabel={`${i + 1}. ${item.roleName}: ${item.title}。${PLAN_STATE_LABELS[item.state]}`}
-				>
-					<PlanMarker state={item.state} />
-					<View style={styles.flex}>
-						<Text
-							style={[
-								styles.planItemTitle,
-								item.state === 'running' && styles.planItemRunning,
-								(item.state === 'done' || item.state === 'interrupted') && styles.planItemDone,
-							]}
-							numberOfLines={2}
-						>
-							<Text style={styles.planRole}>{item.roleName} </Text>
-							{item.title || '(題名なし)'}
-						</Text>
-						{item.model ? <Text style={styles.planItemModel} numberOfLines={1}>{item.model}</Text> : null}
-					</View>
-				</View>
-			))}
-		</View>
+		<>
+			<DetailRow icon='list' label={`計画 ${items.length} タスク`} detail={`${done}/${items.length} 完了`} failed={failed} onPress={() => setOpen(true)} />
+			{open ? (
+				<BottomSheet title='計画' subtitle={leaderModel ? `リーダー: ${leaderModel}` : undefined} onClose={() => setOpen(false)}>
+					{items.length
+						? <TaskGroups groups={[{ kind: 'division', items: items.map(t => ({ title: t.title || '(題名なし)', state: t.state, roleName: t.roleName, model: t.model })) }]} />
+						: <Muted>タスクはありません。</Muted>}
+				</BottomSheet>
+			) : null}
+		</>
 	);
 };
 
@@ -1706,14 +1526,12 @@ const EventView = ({ event, timeline, onShowChanges, doneAction, onContinueGoal,
 		}
 		case 'plan': {
 			const progress = timeline.plans.get(event.seq);
-			if (progress) return <PlanCard progress={progress} />;
+			if (progress) return <PlanRow progress={progress} />;
 			const plan = toCloudPlan(data);
-			return <PlanCard progress={{ leaderModel: plan.leaderModel, items: plan.tasks.map(t => ({ ...t, state: 'pending' })), done: 0, failed: 0 }} />;
+			return <PlanRow progress={{ leaderModel: plan.leaderModel, items: plan.tasks.map(t => ({ ...t, state: 'pending' })), done: 0, failed: 0 }} />;
 		}
 		case 'task':
 			return <TaskEventView data={data} position={timeline.taskPositions.get(event.seq)} />;
-		case 'tool':
-			return <ToolRow data={data} />;
 		case 'status': {
 			const status = text(data.status) as CloudSessionStatus;
 			const message = text(data.message);
@@ -1965,6 +1783,12 @@ export type PendingPcSend = {
 
 const pcErrorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
+type WorkItem = Extract<ChatItem, { kind: 'work' }>;
+
+/** 返答の中の作業のまとまり (並列の分岐の中も含む)。 */
+const workItems = (items: readonly CloudChatItem[]): WorkItem[] =>
+	items.flatMap(item => (item.kind === 'parallel' ? item.lanes.flatMap(lane => workItems(lane.items)) : item.kind === 'work' ? [item] : []));
+
 const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, onArchived }: {
 	auth: DivisionSession;
 	initial: CloudSession;
@@ -2183,11 +2007,11 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 	// Division Project の計画ごとのタスクの状態 (plan / task イベントが無ければ空)
 	const timeline = useMemo(() => divisionTimeline(events, active), [events, active]);
 	const canSend = sendable && !!draft.trim() && !sending;
-	// 「作業中」の経過時間の起点。最後の指示から、無ければ開始から数える
 	// ワークフローの並列ノードの分岐は、分岐ごとのレーンのカードにまとめる
 	const blocks = useMemo(() => groupParallelBranches(chatBlocks(events), events, active), [events, active]);
 	// 返答の頭に出す名前。Division Project ならそう出し、それ以外は「エージェント」
 	const agentName = isDivisionProjectModel(current.model) ? 'Division Project' : 'エージェント';
+	// 「作業中」の経過時間の起点。最後の指示から、無ければ開始から数える
 	const workingSince = useMemo(() => {
 		for (let i = events.length - 1; i >= 0; i--) if (events[i].type === 'user') return events[i].createdAt;
 		return current.startedAt ?? current.createdAt;
@@ -2223,11 +2047,34 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 		/>
 	) : null;
 
-	/** 返答の中の 1 つ (続けて実行したツールのまとまり、またはイベント)。並列の分岐のレーンの中でも使う */
-	const renderChatItem = (item: ChatItem) => (item.kind === 'tools' ? (
-		<React.Fragment key={`t${item.key}`}>
-			<ToolGroup events={item.events} />
-			{/* スクリーンショット・録画は、ツールの行を開かなくても見えるようにする */}
+	// 途中の作業の詳細のシート。'live' は動いている返答の全部、数字は会話の中の 1 つのまとまり
+	const [workSheet, setWorkSheet] = useState<'live' | number | null>(null);
+	const newestSeq = events[events.length - 1]?.seq;
+	/** いま動いているまとまり (最後のイベントがその中にある) */
+	const isLiveWork = (item: WorkItem) => active && item.events[item.events.length - 1].seq === newestSeq;
+	const lastBlock = blocks[blocks.length - 1];
+	const turnWork = lastBlock?.kind === 'agent' ? workItems(lastBlock.items) : [];
+	const hasLiveWork = turnWork.some(isLiveWork);
+	const openedWork = typeof workSheet === 'number'
+		? blocks.flatMap(b => (b.kind === 'agent' ? workItems(b.items) : [])).find(w => w.key === workSheet)
+		: undefined;
+	const tasks = useMemo(() => cloudTaskGroups(events, active), [events, active]);
+	const taskSide = useTaskSide();
+	/** まだ作業のまとまりが無いあいだ (準備中・考え始めたところ) の 1 行 */
+	const liveLabel = current.status === 'running' ? '思考中' : cloudStatusLabel(current.status);
+	const liveRow = <DetailRow live label={liveLabel} since={workingSince} onPress={() => setWorkSheet('live')} />;
+
+	/** 返答の中の 1 つ (途中の作業のまとまり、またはイベント)。並列の分岐のレーンの中でも使う */
+	const renderChatItem = (item: ChatItem) => (item.kind === 'work' ? (
+		<React.Fragment key={`w${item.key}`}>
+			<WorkRow
+				entries={cloudWorkEntries(item.events, isLiveWork(item))}
+				live={isLiveWork(item)}
+				ms={workDuration(item.since, item.events)}
+				since={workingSince}
+				onPress={() => setWorkSheet(isLiveWork(item) ? 'live' : item.key)}
+			/>
+			{/* スクリーンショット・録画は、詳細を開かなくても見えるようにする */}
 			{item.events.flatMap(e => cloudMediaOf(e.data)).map(media => (
 				<CloudMediaView key={media.id} media={media} load={() => fetchCloudMedia(auth, current.id, media.id)} />
 			))}
@@ -2283,120 +2130,137 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 			{error ? <ErrorBanner message={error} onRetry={() => void loadEvents()} /> : null}
 
 			{!showChanges ? (
-				<>
-					<ScrollView
-						ref={scrollRef}
-						style={styles.flex}
-						contentContainerStyle={styles.logContent}
-						keyboardShouldPersistTaps='handled'
-						keyboardDismissMode='on-drag'
-						scrollEventThrottle={16}
-						// 既定で常に最新を表示する。追従をやめるのは、指で上へ動かして一番下から離れたときだけ
-						// (中身の伸び縮みやこちらからのスクロールでは切れない)。一番下の近くに戻ればまた追いかける
-						onScrollBeginDrag={() => { dragging.current = true; }}
-						onScrollEndDrag={() => { dragging.current = false; }}
-						onMomentumScrollEnd={() => { dragging.current = false; }}
-						onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
-							const distance = contentSize.height - layoutMeasurement.height - contentOffset.y;
-							if (distance < 80) follow.current = true;
-							else if (dragging.current) follow.current = false;
-						}}
-						onContentSizeChange={() => { if (follow.current) scrollRef.current?.scrollToEnd({ animated: false }); }}
-						// キーボードが開いて見える高さが縮んだときも一番下を保つ
-						onLayout={() => { if (follow.current) scrollRef.current?.scrollToEnd({ animated: false }); }}
-					>
-						{!loaded ? <Loading label='ログを読み込んでいます…' /> : null}
-						{loaded && events.length === 0 ? <Muted>{active ? 'サンドボックスを用意しています…' : 'ログはまだありません。'}</Muted> : null}
-						<View style={styles.conversation}>
-							{blocks.map(block => {
-								if (block.kind === 'user') return <UserBubble key={block.event.seq} value={text(block.event.data.text)} />;
-								const isLast = block === blocks[blocks.length - 1];
-								return (
-									<AgentTurn key={block.key} name={agentName}>
-										{block.items.map(item => (item.kind === 'parallel' ? (
-											<ParallelLogView
-												key={`p${item.key}`}
-												log={{ v: 1, lanes: item.lanes }}
-												note='クラウドではサンドボックスを共有するので、分岐は上から 1 つずつ実行します。'
-												waitingText='前の分岐が終わると始まります。'
-												renderLane={lane => {
-													// 分岐の見出し (task の start) はレーンの見出しと同じなので出さない
-													const shown = lane.items.filter(it => !(it.kind === 'event' && it.event.type === 'task' && it.event.data.status === 'start'));
-													return shown.length ? <View style={styles.laneItems}>{shown.map(renderChatItem)}</View> : null;
-												}}
-											/>
-										) : renderChatItem(item)))}
-										{active && isLast ? <TypingBubble status={current.status} since={workingSince} /> : null}
+				<View style={styles.detailBody}>
+					<View style={styles.flex}>
+						<ScrollView
+							ref={scrollRef}
+							style={styles.flex}
+							contentContainerStyle={styles.logContent}
+							keyboardShouldPersistTaps='handled'
+							keyboardDismissMode='on-drag'
+							scrollEventThrottle={16}
+							// 既定で常に最新を表示する。追従をやめるのは、指で上へ動かして一番下から離れたときだけ
+							// (中身の伸び縮みやこちらからのスクロールでは切れない)。一番下の近くに戻ればまた追いかける
+							onScrollBeginDrag={() => { dragging.current = true; }}
+							onScrollEndDrag={() => { dragging.current = false; }}
+							onMomentumScrollEnd={() => { dragging.current = false; }}
+							onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+								const distance = contentSize.height - layoutMeasurement.height - contentOffset.y;
+								if (distance < 80) follow.current = true;
+								else if (dragging.current) follow.current = false;
+							}}
+							onContentSizeChange={() => { if (follow.current) scrollRef.current?.scrollToEnd({ animated: false }); }}
+							// キーボードが開いて見える高さが縮んだときも一番下を保つ
+							onLayout={() => { if (follow.current) scrollRef.current?.scrollToEnd({ animated: false }); }}
+						>
+							{!loaded ? <Loading label='ログを読み込んでいます…' /> : null}
+							{loaded && events.length === 0 ? <Muted>{active ? 'サンドボックスを用意しています…' : 'ログはまだありません。'}</Muted> : null}
+							<View style={styles.conversation}>
+								{blocks.map(block => {
+									if (block.kind === 'user') return <UserBubble key={block.event.seq} value={text(block.event.data.text)} />;
+									const isLast = block === blocks[blocks.length - 1];
+									return (
+										<AgentTurn key={block.key} name={agentName}>
+											{block.items.map(item => (item.kind === 'parallel' ? (
+												<ParallelLogView
+													key={`p${item.key}`}
+													log={{ v: 1, lanes: item.lanes }}
+													note='クラウドではサンドボックスを共有するので、分岐は上から 1 つずつ実行します。'
+													waitingText='前の分岐が終わると始まります。'
+													renderLane={lane => {
+														// 分岐の見出し (task の start) はレーンの見出しと同じなので出さない
+														const shown = lane.items.filter(it => !(it.kind === 'event' && it.event.type === 'task' && it.event.data.status === 'start'));
+														return shown.length ? <View style={styles.laneItems}>{shown.map(renderChatItem)}</View> : null;
+													}}
+												/>
+											) : renderChatItem(item)))}
+											{active && isLast && !hasLiveWork ? liveRow : null}
+										</AgentTurn>
+									);
+								})}
+								{active && blocks[blocks.length - 1]?.kind !== 'agent' ? (
+									<AgentTurn name={agentName}>
+										{liveRow}
 									</AgentTurn>
-								);
-							})}
-							{active && blocks[blocks.length - 1]?.kind !== 'agent' ? (
-								<AgentTurn name={agentName}>
-									<TypingBubble status={current.status} since={workingSince} />
-								</AgentTurn>
-							) : null}
-							{awaitingApproval ? (
-								<ApprovalCard key={id} auth={auth} sessionId={id} lastSeq={current.lastSeq} onResolved={onApprovalResolved} />
-							) : null}
-							{current.status === 'failed' && loaded && events.length > 0 ? (
-								<View style={styles.resumeRow}>
-									<Button title='続ける' icon='play' size='sm' loading={sending} disabled={sending} onPress={() => void resume()} style={styles.alignStart} />
-									<Muted style={styles.flex}>止まったところから再開します (失敗したステップを飛ばさず、その途中から続けます)。</Muted>
-								</View>
-							) : null}
-						</View>
-					</ScrollView>
-
-					<View style={styles.composerWrap}>
-						{sendError ? (
-							<ErrorBanner
-								message={pendingAction && !sendable
-									// 失敗後にポーリングで送れない状態へ変わったら、押せない再試行は出さず理由と次の操作を示す (FR-004 / ISS-12)
-									? `${sendError}\n${awaitingApproval
-										? '現在は再試行できません。承認待ちのため、上のカードで内容を確認して承認するか差し戻してください。失敗した操作と入力は保持しています。'
-										: '現在は再試行できません。セッションの準備ができるまでお待ちください。準備ができると再試行できます。失敗した操作と入力は保持しています。'}`
-									: sendError}
-								onRetry={pendingAction && sendable && !sending ? () => void retrySend() : undefined}
-								style={styles.inlineBanner}
-							/>
-						) : null}
-						<View style={styles.composerBox}>
-							<TextInput
-								value={draft}
-								onChangeText={onDraftChange}
-								editable={sendable}
-								placeholder={awaitingApproval
-									? '成果物の承認待ちです。上のカードで承認するか差し戻してください'
-									: sendable ? (current.status === 'running' ? '作業中のエージェントに追加で指示する…' : '続きを指示する…') : '準備ができるまで指示は送れません'}
-								placeholderTextColor={colors.fgFaint}
-								selectionColor={colors.accentText}
-								accessibilityLabel='追加の指示'
-								multiline
-								onContentSizeChange={grow.onContentSizeChange}
-					style={[styles.composerInput, webNoOutline, grow.style]}
-							/>
-							<View style={styles.composerBar}>
-								<View style={styles.composerChips}>
-									<View style={styles.statusInline} accessibilityLabel={`状態: ${cloudStatusLabel(current.status)}`}>
-										<StatusMark status={current.status} />
-										<Text style={[styles.statusLabel, { color: cloudStatusColor(current.status) }]}>{cloudStatusLabel(current.status)}</Text>
+								) : null}
+								{awaitingApproval ? (
+									<ApprovalCard key={id} auth={auth} sessionId={id} lastSeq={current.lastSeq} onResolved={onApprovalResolved} />
+								) : null}
+								{current.status === 'failed' && loaded && events.length > 0 ? (
+									<View style={styles.resumeRow}>
+										<Button title='続ける' icon='play' size='sm' loading={sending} disabled={sending} onPress={() => void resume()} style={styles.alignStart} />
+										<Muted style={styles.flex}>止まったところから再開します (失敗したステップを飛ばさず、その途中から続けます)。</Muted>
 									</View>
-									{typeof current.costUsd === 'number' ? (
-										<Badge label={formatUsdCompact(current.costUsd)} icon='dollar-sign' color={colors.fgFaint} />
-									) : null}
+								) : null}
+							</View>
+						</ScrollView>
+
+						{taskSide ? null : <TaskDock groups={tasks} />}
+
+						<View style={styles.composerWrap}>
+							{sendError ? (
+								<ErrorBanner
+									message={pendingAction && !sendable
+										// 失敗後にポーリングで送れない状態へ変わったら、押せない再試行は出さず理由と次の操作を示す (FR-004 / ISS-12)
+										? `${sendError}\n${awaitingApproval
+											? '現在は再試行できません。承認待ちのため、上のカードで内容を確認して承認するか差し戻してください。失敗した操作と入力は保持しています。'
+											: '現在は再試行できません。セッションの準備ができるまでお待ちください。準備ができると再試行できます。失敗した操作と入力は保持しています。'}`
+										: sendError}
+									onRetry={pendingAction && sendable && !sending ? () => void retrySend() : undefined}
+									style={styles.inlineBanner}
+								/>
+							) : null}
+							<View style={styles.composerBox}>
+								<TextInput
+									value={draft}
+									onChangeText={onDraftChange}
+									editable={sendable}
+									placeholder={awaitingApproval
+										? '成果物の承認待ちです。上のカードで承認するか差し戻してください'
+										: sendable ? (current.status === 'running' ? '作業中のエージェントに追加で指示する…' : '続きを指示する…') : '準備ができるまで指示は送れません'}
+									placeholderTextColor={colors.fgFaint}
+									selectionColor={colors.accentText}
+									accessibilityLabel='追加の指示'
+									multiline
+									onContentSizeChange={grow.onContentSizeChange}
+						style={[styles.composerInput, webNoOutline, grow.style]}
+								/>
+								<View style={styles.composerBar}>
+									<View style={styles.composerChips}>
+										<View style={styles.statusInline} accessibilityLabel={`状態: ${cloudStatusLabel(current.status)}`}>
+											<StatusMark status={current.status} />
+											<Text style={[styles.statusLabel, { color: cloudStatusColor(current.status) }]}>{cloudStatusLabel(current.status)}</Text>
+										</View>
+										{typeof current.costUsd === 'number' ? (
+											<Badge label={formatUsdCompact(current.costUsd)} icon='dollar-sign' color={colors.fgFaint} />
+										) : null}
+									</View>
+									{stopMode ? (
+										<SendButton icon='square' loading={stopping} accessibilityLabel='停止' onPress={() => void stop()} />
+									) : (
+										<SendButton icon='arrow-up' disabled={!canSend} loading={sending} accessibilityLabel='送信' onPress={() => void send()} />
+									)}
 								</View>
-								{stopMode ? (
-									<SendButton icon='square' loading={stopping} accessibilityLabel='停止' onPress={() => void stop()} />
-								) : (
-									<SendButton icon='arrow-up' disabled={!canSend} loading={sending} accessibilityLabel='送信' onPress={() => void send()} />
-								)}
 							</View>
 						</View>
 					</View>
-				</>
+					{taskSide ? <TaskSide groups={tasks} /> : null}
+				</View>
 			) : (
 				<ChangesView data={changes} loading={changesLoading} error={changesError} onReload={() => void loadChanges()} />
 			)}
+
+			{workSheet === 'live' ? (
+				<WorkSheet
+					entries={cloudWorkEntries(turnWork.flatMap(w => w.events), hasLiveWork)}
+					live={active}
+					label={active && !hasLiveWork ? liveLabel : undefined}
+					since={workingSince}
+					onClose={() => setWorkSheet(null)}
+				/>
+			) : openedWork ? (
+				<WorkSheet entries={cloudWorkEntries(openedWork.events, false)} ms={workDuration(openedWork.since, openedWork.events)} onClose={() => setWorkSheet(null)} />
+			) : null}
 
 			{documentsOpen ? (
 				<Sheet title='文書' eyebrow={`${current.title} · サンドボックスの .division`} onClose={() => setDocumentsOpen(false)}>
@@ -3210,6 +3074,7 @@ const styles = StyleSheet.create({
 	diffPillActive: { backgroundColor: colors.accent, borderColor: colors.accent },
 	diffPillText: { color: colors.fgMuted, fontSize: fontSize.xs, fontWeight: '600', fontVariant: ['tabular-nums'] },
 	headerSpinner: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+	detailBody: { flex: 1, flexDirection: 'row' },
 	detailError: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
 	prBar: {
 		paddingHorizontal: spacing.lg,
@@ -3236,8 +3101,6 @@ const styles = StyleSheet.create({
 	line: { flexDirection: 'row', alignItems: 'flex-start' },
 	gutter: { width: GUTTER, minHeight: 22, alignItems: 'flex-start', justifyContent: 'center' },
 	indent: { marginLeft: GUTTER },
-	elbow: { color: colors.fgFaint, fontFamily: MONO, fontSize: fontSize.xs + 1, lineHeight: 20, paddingLeft: 3 },
-	bullet: { fontSize: 10, lineHeight: 22 },
 	userWrap: { alignItems: 'flex-end', paddingLeft: spacing.xl * 2 },
 	userBubble: {
 		borderRadius: 18,
@@ -3261,39 +3124,6 @@ const styles = StyleSheet.create({
 	},
 	roleChipText: { color: colors.fgMuted, fontSize: fontSize.xs - 1, fontWeight: '600' },
 	// ツールは枠の無い 1 行 (Claude と同じ)。押すと下に開く
-	toolGroup: {},
-	toolGroupHead: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		gap: spacing.xs + 2,
-		minHeight: 28,
-	},
-	toolGroupLabel: { flex: 1, color: colors.fgMuted, fontSize: fontSize.xs + 1 },
-	toolGroupLast: { color: colors.fgFaint, fontSize: fontSize.xs },
-	toolGroupFailed: { color: colors.danger, fontSize: fontSize.xs },
-	toolGroupBody: {
-		gap: spacing.sm,
-		marginLeft: 6,
-		paddingLeft: spacing.sm + 2,
-		paddingVertical: spacing.xs,
-		borderLeftWidth: StyleSheet.hairlineWidth,
-		borderLeftColor: colors.border,
-	},
-	tool: { gap: 2 },
-	toolCall: { flex: 1, fontSize: fontSize.xs + 1, lineHeight: 20 },
-	toolName: { color: colors.fg },
-	toolArg: { color: colors.fgFaint },
-	toolDuration: { color: colors.fgFaint, fontSize: fontSize.xs, lineHeight: 22, marginLeft: spacing.sm },
-	toolOutput: {
-		flex: 1,
-		padding: spacing.sm,
-		borderRadius: radius.sm,
-		backgroundColor: colors.bg,
-	},
-	monoText: { color: colors.fgFaint, fontFamily: MONO, fontSize: fontSize.xs, lineHeight: 20 },
-	siteList: { gap: spacing.xs },
-	siteLink: { color: colors.accentText, fontFamily: MONO, fontSize: fontSize.xs, lineHeight: 20 },
-	moreText: { color: colors.fgFaint, fontStyle: 'italic' },
 	note: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
 	noteText: { color: colors.fgFaint, fontSize: fontSize.xs, lineHeight: 18, flexShrink: 1 },
 	errorRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
@@ -3314,12 +3144,6 @@ const styles = StyleSheet.create({
 	criterionReason: { color: colors.fgFaint },
 	planCount: { color: colors.fgFaint, fontSize: fontSize.xs, fontWeight: '400' },
 	planMeta: { color: colors.fgFaint, fontSize: fontSize.xs },
-	planMarker: { width: 22, height: 20, alignItems: 'flex-start', justifyContent: 'center' },
-	planItemTitle: { color: colors.fg, fontSize: fontSize.xs + 1, lineHeight: 20 },
-	planItemRunning: { color: colors.fgStrong, fontWeight: '600' },
-	planItemDone: { color: colors.fgFaint, textDecorationLine: 'line-through' },
-	planRole: { color: colors.fgFaint, fontWeight: '600', textDecorationLine: 'none' },
-	planItemModel: { color: colors.fgFaint, fontSize: fontSize.xs, marginTop: 1 },
 	taskHeader: { gap: spacing.xs, marginTop: spacing.sm },
 	taskHeaderLine: { height: StyleSheet.hairlineWidth, backgroundColor: colors.borderStrong },
 	taskHeaderText: { color: colors.fgStrong, fontSize: fontSize.xs + 1, fontWeight: '600', lineHeight: 20 },
@@ -3347,19 +3171,6 @@ const styles = StyleSheet.create({
 	approvalEventFile: { color: colors.fgFaint, fontFamily: MONO, fontSize: fontSize.xs },
 	commandText: { color: colors.fgStrong, fontFamily: MONO, fontSize: fontSize.xs + 1, lineHeight: 19, padding: spacing.sm, borderRadius: radius.sm, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.bgInput },
 	toggleLabel: { color: colors.fg, fontSize: fontSize.sm },
-	typing: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		alignSelf: 'flex-start',
-		gap: spacing.sm,
-		paddingHorizontal: spacing.md,
-		paddingVertical: spacing.sm,
-		borderRadius: 18,
-		borderTopLeftRadius: 6,
-		backgroundColor: colors.bgElevated,
-	},
-	typingText: { color: colors.fgMuted, fontSize: fontSize.xs + 1 },
-	workingElapsed: { color: colors.fgFaint },
 
 	// 変更
 	changesContent: {

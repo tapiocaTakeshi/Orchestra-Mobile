@@ -5,7 +5,7 @@
 
 import type { IconName } from './components/ui';
 
-export type PageKey = 'kanban' | 'projects' | 'cloud' | 'mcp' | 'social' | 'tuning' | 'actions' | 'settings' | 'documents';
+export type PageKey = 'bot' | 'kanban' | 'projects' | 'cloud' | 'mcp' | 'social' | 'tuning' | 'actions' | 'settings' | 'documents';
 
 export type PageEntry = {
 	key: PageKey;
@@ -21,6 +21,7 @@ export type PageEntry = {
 
 /** メニューに並べる順番。 */
 export const PAGES: PageEntry[] = [
+	{ key: 'bot', label: 'ボット', icon: 'music', needsConnection: false },
 	{ key: 'kanban', label: 'カンバン', icon: 'columns', needsConnection: true },
 	{ key: 'documents', label: '文書', icon: 'file-text', needsConnection: true },
 	{ key: 'projects', label: 'プロジェクト', icon: 'folder', needsConnection: false },
@@ -37,6 +38,7 @@ export const PAGES: PageEntry[] = [
  * title はドロワーの行に出す名前 (読み上げにも使う)。label は短い名前で、ドロワーでは行に title を出す。
  */
 export const DRAWER_PAGES: (PageEntry & { title: string })[] = [
+	{ key: 'bot', label: 'ボット', title: 'オーケストラボット', icon: 'music', needsConnection: false },
 	{ key: 'projects', label: 'プロジェクト', title: 'プロジェクト', icon: 'folder', needsConnection: false },
 	{ key: 'kanban', label: 'カンバン', title: 'カンバン', icon: 'columns', needsConnection: true },
 	{ key: 'documents', label: '文書', title: 'マーケットリサーチ・仕様書・デザイン', icon: 'file-text', needsConnection: true },

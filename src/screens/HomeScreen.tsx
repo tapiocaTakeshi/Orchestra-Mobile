@@ -19,11 +19,14 @@ import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, View } fro
 
 import { CloudAgentsScreen } from './CloudAgentsScreen';
 import { RemoteScreen } from './RemoteScreen';
+import { BotSettingsSheet } from '../components/BotSettingsSheet';
 import { REMOTE_CONNECTION_LABELS } from '../lib/remoteSession';
 import { CloudSession, listCloudSessions } from '../lib/divisionCloud';
 import { Drawer, Icon, IconButton, IconName, Muted, Sheet, confirmAction, useToast } from '../components/ui';
+import { botModelLabel } from '../lib/orchestraBot';
 import { PageKey, DRAWER_PAGES, canOpenPage } from '../navigation';
 import { useApp } from '../state/AppContext';
+import { useBotChat } from '../state/botChat';
 import { useDivisionAuth } from '../state/DivisionAuthContext';
 import { colors, fontSize, radius, spacing } from '../theme';
 
@@ -192,7 +195,8 @@ export const HomeScreen = ({ pcChatOpen, onPcChatOpenChange, onOpenPage }: {
 }) => {
 	const { connection, connectionStatus, connectionRoute, snapshot, disconnect } = useApp();
 	const { session, logout } = useDivisionAuth();
-	const [sheet, setSheet] = useState<'account' | null>(null);
+	const [sheet, setSheet] = useState<'account' | 'bot' | null>(null);
+	const bot = useBotChat(session?.userId);
 	// ナビゲーションドロワーの開閉。閉じている (初期状態) ときは画面にナビゲーションの痕跡を残さない。
 	const [drawerOpen, setDrawerOpen] = useState(false);
 	const connected = !!connection;
@@ -289,11 +293,13 @@ export const HomeScreen = ({ pcChatOpen, onPcChatOpenChange, onOpenPage }: {
 								<SheetRow icon='x-circle' title='PC との接続を切る' onPress={() => { setSheet(null); void disconnect(); }} />
 							</>
 						) : null}
+						<SheetRow icon='music' title='オーケストラボットのモデル' detail={botModelLabel(bot.model)} onPress={() => setSheet('bot')} />
 						<SheetRow icon='bar-chart-2' title='Jev でプロジェクト作成・コスト' detail='プロンプトとエフォート・コスト・性能を Jev に送って作れます' onPress={() => { setSheet(null); onOpenPage('tuning'); }} />
 						<SheetRow icon='log-out' title='ログアウト' tone='danger' onPress={() => { void onLogout(); }} />
 					</View>
 				</Sheet>
 			) : null}
+			{sheet === 'bot' ? <BotSettingsSheet onClose={() => setSheet(null)} /> : null}
 		</View>
 	);
 };

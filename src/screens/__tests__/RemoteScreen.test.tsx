@@ -38,6 +38,8 @@ jest.mock('react-native', () => {
 	const ReactActual = jest.requireActual('react');
 	return { ...actual, TextInput: (props: object) => ReactActual.createElement('input-stub', props) };
 });
+// 下から出るシートは Modal なので、中身だけ出す
+jest.mock('../../components/BottomSheet', () => ({ BottomSheet: ({ children }: { children: unknown }) => children }));
 jest.mock('../../components/ui', () => {
 	const actual = jest.requireActual('../../components/ui');
 	return { ...actual, useToast: () => ({ show: mockToast }) };
@@ -123,6 +125,26 @@ describe('RemoteScreen', () => {
 		await act(async () => { next.props.onPress(); });
 		expect(mockClient.approveTool).toHaveBeenCalled();
 		expect(mockToast).toHaveBeenCalledWith('次のラウンドに進みました', 'success');
+	});
+
+	it('途中の作業は 1 行で出し、押すと思考とツールの出力を出す。タスク一覧はいつも見える', async () => {
+		mockSnapshot = snapshotWith({
+			isRunning: true,
+			messages: [
+				{ role: 'user', text: '直して' },
+				{ role: 'assistant', text: '', reasoning: '原因を考える' },
+				{ role: 'tool', text: 'ファイルの中身', toolName: 'read_file' },
+				{ role: 'tool', text: '実行中…', toolName: 'run_command' },
+			],
+			tasks: [{ kind: 'agent', items: [{ title: '調べる', state: 'done' }, { title: '直す', state: 'running' }] }],
+		});
+		const tree = await render();
+		expect(textsOf(tree)).toContain('1/2 完了');
+		expect(textsOf(tree)).toContain('直す');
+		expect(textsOf(tree)).not.toContain('原因を考える');
+		await act(async () => { byLabel(tree, /^作業中、run_command/).props.onPress(); });
+		expect(textsOf(tree)).toContain('原因を考える');
+		expect(textsOf(tree)).toContain('ファイルの中身');
 	});
 
 	it('入力欄は複数行で、空のあいだは送信ボタンが無効', async () => {
