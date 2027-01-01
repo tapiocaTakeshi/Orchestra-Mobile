@@ -45,6 +45,11 @@ jest.mock('../../state/cloudStorage', () => ({
 }));
 jest.mock('../../lib/remoteNotifications', () => ({ notifyRemoteEvent: jest.fn(async () => undefined) }));
 jest.mock('../TuningScreen', () => ({ TuningScreen: () => null }));
+// 下から出るシートも Modal なので、見出しと中身だけ出す
+jest.mock('../../components/BottomSheet', () => {
+	const ReactActual = jest.requireActual('react');
+	return { BottomSheet: ({ title, children }: { title: string; children: React.ReactNode }) => ReactActual.createElement('sheet-stub', { title }, children) };
+});
 jest.mock('../../components/DecisionInbox', () => ({ DecisionInbox: () => null }));
 jest.mock('../../components/CloudProjectPicker', () => ({
 	CloudProjectPicker: () => null,
@@ -548,5 +553,57 @@ describe('CloudAgentsScreen 並列ノードの分岐', () => {
 		await press(tabs[1]);
 		expect(hasText(root, '画面を描く')).toBe(true);
 		expect(hasText(root, '前の分岐が終わると始まります。')).toBe(true);
+	});
+});
+
+// --- 途中の作業は 1 行、詳細は下からのシート ------------------------------------------
+
+describe('CloudAgentsScreen 途中の作業とタスク一覧', () => {
+	const at = (s: number) => new Date(Date.UTC(2026, 10, 8, 0, 0, s)).toISOString();
+	const sheets = (root: ReactTestInstance) => root.findAll(n => (n.type as unknown) === 'sheet-stub');
+	const work: CloudSessionEvent[] = [
+		{ seq: 1, type: 'user', data: { text: '直して' }, createdAt: at(0) },
+		{ seq: 2, type: 'assistant', data: { text: '原因を調べます', toolCall: { name: 'read_file', args: { path: 'a.ts' } } }, createdAt: at(3) },
+		{ seq: 3, type: 'tool', data: { name: 'read_file', args: { path: 'a.ts' }, ok: true, output: 'ファイルの中身' }, createdAt: at(4) },
+		{ seq: 4, type: 'tool', data: { name: 'update_plan', ok: true, output: '', plan: [{ step: '読む', status: 'completed' }, { step: '直す', status: 'in_progress' }] }, createdAt: at(5) },
+	];
+	const open = async (events: CloudSessionEvent[], status: CloudSession['status']) => {
+		const session = baseSession({ status });
+		mockListCloudSessions.mockResolvedValue([session]);
+		mockFetchCloudEvents.mockResolvedValue({ events, session });
+		return render({ initialSessionId: 's1' });
+	};
+
+	it('終わった作業は 1 行にまとめ、押すと思考とツールの出力をシートに出す。答えは会話に残す', async () => {
+		const root = await open([...work, { seq: 5, type: 'assistant', data: { text: '直しました' }, createdAt: at(6) }], 'idle');
+		expect(hasText(root, '直しました')).toBe(true);
+		expect(hasText(root, '原因を調べます')).toBe(false);
+		expect(sheets(root)).toHaveLength(0);
+		await press(findButtons(root, '5 秒 作業、ツール 2 回')[0]);
+		expect(sheets(root)).toHaveLength(1);
+		expect(hasText(root, '原因を調べます')).toBe(true);
+		expect(hasText(root, 'ファイルの中身')).toBe(true);
+	});
+
+	it('動いているあいだは「思考中」を 1 行で出し、押すとここまでの手順を出す', async () => {
+		const root = await open(work, 'running');
+		const row = findButtons(root, '思考中、原因を調べます');
+		expect(row).toHaveLength(1);
+		await press(row[0]);
+		expect(sheets(root)[0].props.title).toBe('思考中');
+		expect(hasText(root, '次の手順を考えています…')).toBe(true);
+	});
+
+	it('まだ何も始まっていなくても、状態の行とシートを出せる', async () => {
+		const root = await open(work.slice(0, 1), 'running');
+		await press(findButtons(root, '思考中')[0]);
+		expect(hasText(root, 'まだ手順はありません。')).toBe(true);
+	});
+
+	it('タスク一覧は開かなくても見えていて、押すと全部出す', async () => {
+		const root = await open(work, 'running');
+		expect(hasText(root, '直す')).toBe(true);
+		await press(findButtons(root, 'タスク 1/2 完了。作業中: 直す')[0]);
+		expect(sheets(root)[0].props.title).toBe('タスク一覧');
 	});
 });

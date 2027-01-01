@@ -220,6 +220,7 @@ export const SCREEN_MAP: ScreenSpec[] = [
 
 /** モック側にはなく、既存アプリにだけある画面。削除せず、ドロワーの外（設定などの導線）で残す */
 export const NON_MOCK_SCREENS = [
+  'src/screens/BotScreen.tsx',
   'src/screens/DiscoverScreen.tsx',
   'src/screens/SocialScreen.tsx',
 ] as const;

@@ -139,6 +139,8 @@ export type ChatMessage = {
 	role: 'user' | 'assistant' | 'tool' | 'system' | 'checkpoint' | 'interrupted';
 	text: string;
 	toolName?: string;
+	/** モデルの思考 (assistant)。古い IDE は返さない */
+	reasoning?: string;
 };
 
 /** 目標ループの進め方。PC のチャット欄の「ループ」と同じ設定 */
@@ -198,6 +200,8 @@ export type ChatState = {
 	pendingWorkflow?: PendingWorkflow | null;
 	/** 目標ループの設定。チャットのモデルが Division API でなければ null、古い IDE は返さない */
 	goalLoopMode?: GoalLoopMode | null;
+	/** いまの計画と進み具合 (読み取りは lib/taskList.ts の toTaskGroups)。古い IDE は返さない */
+	tasks?: unknown;
 	error?: string;
 };
 

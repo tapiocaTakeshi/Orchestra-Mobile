@@ -34,6 +34,8 @@ import { OrchestraApiError } from '../api/client';
 import { ChatMessage, PendingReview, ThreadSummary, WorkflowAnswer } from '../api/types';
 import { Markdown } from '../components/Markdown';
 import { AiLoading } from '../components/AiLoading';
+import { TaskDock, TaskSide, useTaskSide } from '../components/TaskList';
+import { DetailRow, WorkRow, WorkSheet } from '../components/WorkLog';
 import { WorkflowReviewCard } from '../components/WorkflowReviewCard';
 import { DocumentList } from '../components/DocumentList';
 import { ReviewOutputsSheet } from '../components/ReviewOutputsSheet';
@@ -54,14 +56,14 @@ import {
 } from '../components/ui';
 import { oneLine, relativeTimeFromIso } from '../lib/format';
 import { ChatConnectionBadge, REMOTE_CONNECTION_LABELS, RemoteConnectionStatus, chatConnectionBadge } from '../lib/remoteSession';
+import { toTaskGroups } from '../lib/taskList';
+import { remoteChatItems } from '../lib/workLog';
 import { PageKey, pagesFor } from '../navigation';
 import { useApp } from '../state/AppContext';
 import { colors, fontSize, radius, spacing, withAlpha } from '../theme';
 
 /** 下端からこれ以上離れたら「最新へ」ボタンを出す。 */
 const JUMP_THRESHOLD = 240;
-
-const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
 /** 自分の発言だけは右寄せの吹き出しにして、誰の言葉かを一目で分ける。 */
 const UserMessage = ({ text }: { text: string }) => (
@@ -75,41 +77,10 @@ const UserMessage = ({ text }: { text: string }) => (
 /** ターミナル版の「⎿」に当たる鉤。文字だと端末のフォントに無いことがあるので線で描く。 */
 const Elbow = () => <View style={styles.elbow} />;
 
-/** ツールの実行は 1 行だけ出し、押したときに出力を開く。 */
-const ToolMessage = ({ name, text }: { name?: string; text: string }) => {
-	const [open, setOpen] = useState(false);
-	const firstLine = text.split('\n').find(line => line.trim())?.trim() ?? '';
-	return (
-		<Pressable
-			accessibilityRole='button'
-			accessibilityState={{ expanded: open }}
-			accessibilityLabel={`ツール ${name ?? ''}。${open ? '出力を閉じる' : '出力を見る'}`}
-			onPress={() => setOpen(v => !v)}
-			style={styles.tool}
-		>
-			{/* Claude と同じく 1 行: 名前と出力の 1 行目。押すと出力を全部開く */}
-			<View style={styles.toolHeader}>
-				<View style={styles.toolDot} />
-				<Text style={styles.toolName} numberOfLines={1}>
-					{name || 'ツール'}
-					{!open && firstLine ? <Text style={styles.toolInline}>  {firstLine}</Text> : null}
-				</Text>
-			</View>
-			{open ? (
-				<View style={styles.toolResult}>
-					<Elbow />
-					<Text selectable style={styles.toolText}>{text || '(出力なし)'}</Text>
-				</View>
-			) : null}
-		</Pressable>
-	);
-};
-
 const ChatMessageView = ({ message }: { message: ChatMessage }) => {
 	switch (message.role) {
 		case 'user': return <UserMessage text={message.text || '(内容なし)'} />;
 		case 'assistant': return message.text ? <Markdown text={message.text} textStyle={styles.assistantText} /> : null;
-		case 'tool': return <ToolMessage name={message.toolName} text={message.text} />;
 		case 'interrupted':
 			return (
 				<View style={styles.toolResult}>
@@ -215,6 +186,9 @@ export const RemoteScreen = ({ onOpenPage, headerTitle }: {
 	const toast = useToast();
 	const [draft, setDraft] = useState('');
 	const grow = useAutoGrow(44, 160);
+	/** 途中の作業の詳細。'live' は動いている返答の全部、それ以外は会話の中の 1 つのまとまり */
+	const [workSheet, setWorkSheet] = useState<string | null>(null);
+	const taskSide = useTaskSide();
 	const [sheet, setSheet] = useState<'menu' | 'cost' | 'documents' | 'review' | null>(null);
 	const [sending, setSending] = useState(false);
 	/** 送信に失敗した本文と理由。再試行は現在の入力欄ではなく、この本文を同じ sendPrompt で送り直す (FR-003 / FR-005) */
@@ -331,6 +305,15 @@ export const RemoteScreen = ({ onOpenPage, headerTitle }: {
 	const isAwaiting = !!chat?.awaitingApproval;
 	const approval = approvalCopy(chat?.pendingReview);
 	const hasMessages = !!chat && chat.messages.length > 0;
+	const working = isRunning && !isAwaiting;
+	const items = remoteChatItems(chat?.messages ?? [], isRunning);
+	// 最後の指示より後の作業。シートを 'live' で開いているあいだは、これを出し続ける
+	const lastUser = items.reduce((at, item, i) => (item.kind === 'message' && item.message.role === 'user' ? i : at), -1);
+	const turnWork = items.slice(lastUser + 1).flatMap(item => (item.kind === 'work' ? [item] : []));
+	const lastItem = items[items.length - 1];
+	const liveWork = working && lastItem?.kind === 'work' ? lastItem : null;
+	const openedWork = typeof workSheet === 'string' && workSheet !== 'live' ? items.find(i => i.kind === 'work' && i.key === workSheet) : undefined;
+	const tasks = toTaskGroups(chat?.tasks);
 	const canSend = !!draft.trim() && !sending && !lost;
 	// 接続が切れていれば、作業中かどうかも分からない (最後に見た内容でしかない) ので接続切れを出す
 	const status = lost
@@ -407,60 +390,60 @@ export const RemoteScreen = ({ onOpenPage, headerTitle }: {
 					</View>
 				) : null}
 
-				<View style={styles.flex}>
-					<ScrollView
-						ref={scrollRef}
-						contentContainerStyle={styles.content}
-						keyboardShouldPersistTaps='handled'
-						keyboardDismissMode='on-drag'
-						refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void refresh()} tintColor={colors.fgMuted} />}
-						scrollEventThrottle={16}
-						// 既定で常に最新を表示する。追従をやめるのは、指で上へ動かして一番下から離れたときだけ
-						// (中身の伸び縮み・Markdown の描画・ツールの開閉では切れない)。一番下の近くに戻ればまた追いかける
-						onScrollBeginDrag={() => { dragging.current = true; }}
-						onScrollEndDrag={() => { dragging.current = false; }}
-						onMomentumScrollEnd={() => { dragging.current = false; }}
-						onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
-							const distance = contentSize.height - layoutMeasurement.height - contentOffset.y;
-							if (distance < 80) followMessages.current = true;
-							else if (dragging.current) followMessages.current = false;
-							const nextShowJump = !followMessages.current && distance > JUMP_THRESHOLD;
-							setShowJump(prev => (prev === nextShowJump ? prev : nextShowJump));
-						}}
-						onContentSizeChange={() => {
-							if (followMessages.current) scrollRef.current?.scrollToEnd({ animated: false });
-						}}
-						// キーボードが開いて見える高さが縮んだときも一番下を保つ
-						onLayout={() => { if (followMessages.current) scrollRef.current?.scrollToEnd({ animated: false }); }}
-					>
-						{hasMessages ? (
-							<View style={styles.conversation}>
-								{chat!.messages.map((m, i) => <ChatMessageView key={`${i}-${m.role}`} message={m} />)}
-								{isRunning && !isAwaiting ? (
-									<View style={styles.working} accessibilityLiveRegion='polite'>
-										<AiLoading size={24} />
-										<Text style={styles.workingText}>作業中…</Text>
-									</View>
-								) : null}
-							</View>
-						) : (
-							<View style={styles.greeting}>
-								<View style={styles.greetingIcon}>
-									<Icon name='message-square' size={22} color={colors.accentText} />
+				<View style={styles.body}>
+					<View style={styles.flex}>
+						<ScrollView
+							ref={scrollRef}
+							contentContainerStyle={styles.content}
+							keyboardShouldPersistTaps='handled'
+							keyboardDismissMode='on-drag'
+							refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => void refresh()} tintColor={colors.fgMuted} />}
+							scrollEventThrottle={16}
+							// 既定で常に最新を表示する。追従をやめるのは、指で上へ動かして一番下から離れたときだけ
+							// (中身の伸び縮み・Markdown の描画・ツールの開閉では切れない)。一番下の近くに戻ればまた追いかける
+							onScrollBeginDrag={() => { dragging.current = true; }}
+							onScrollEndDrag={() => { dragging.current = false; }}
+							onMomentumScrollEnd={() => { dragging.current = false; }}
+							onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+								const distance = contentSize.height - layoutMeasurement.height - contentOffset.y;
+								if (distance < 80) followMessages.current = true;
+								else if (dragging.current) followMessages.current = false;
+								const nextShowJump = !followMessages.current && distance > JUMP_THRESHOLD;
+								setShowJump(prev => (prev === nextShowJump ? prev : nextShowJump));
+							}}
+							onContentSizeChange={() => {
+								if (followMessages.current) scrollRef.current?.scrollToEnd({ animated: false });
+							}}
+							// キーボードが開いて見える高さが縮んだときも一番下を保つ
+							onLayout={() => { if (followMessages.current) scrollRef.current?.scrollToEnd({ animated: false }); }}
+						>
+							{hasMessages ? (
+								<View style={styles.conversation}>
+									{items.map(item => (item.kind === 'message'
+										? <ChatMessageView key={item.key} message={item.message} />
+										: <WorkRow key={item.key} entries={item.entries} live={item === liveWork} onPress={() => setWorkSheet(item === liveWork ? 'live' : item.key)} />))}
+									{working && !liveWork ? <DetailRow live label='思考中' onPress={() => setWorkSheet('live')} /> : null}
 								</View>
-								<Text accessibilityRole='header' style={styles.greetingTitle}>エージェントに何をさせますか？</Text>
-								<Text style={styles.greetingLead}>
-									下の入力欄から指示を送れます。過去のチャットや各ページは左上のメニューから開けます。
-								</Text>
-							</View>
-						)}
-					</ScrollView>
+							) : (
+								<View style={styles.greeting}>
+									<View style={styles.greetingIcon}>
+										<Icon name='message-square' size={22} color={colors.accentText} />
+									</View>
+									<Text accessibilityRole='header' style={styles.greetingTitle}>エージェントに何をさせますか？</Text>
+									<Text style={styles.greetingLead}>
+										下の入力欄から指示を送れます。過去のチャットや各ページは左上のメニューから開けます。
+									</Text>
+								</View>
+							)}
+						</ScrollView>
 
-					{showJump ? (
-						<Pressable accessibilityRole='button' accessibilityLabel='最新のメッセージへ移動' onPress={scrollToLatest} style={styles.jumpButton}>
-							<Icon name='arrow-down' size={18} color={colors.fg} />
-						</Pressable>
-					) : null}
+						{showJump ? (
+							<Pressable accessibilityRole='button' accessibilityLabel='最新のメッセージへ移動' onPress={scrollToLatest} style={styles.jumpButton}>
+								<Icon name='arrow-down' size={18} color={colors.fg} />
+							</Pressable>
+						) : null}
+					</View>
+					{taskSide ? <TaskSide groups={tasks} /> : null}
 				</View>
 
 				{/* 承認の確認は入力欄のすぐ上 (指が届く場所) に出す */}
@@ -504,6 +487,8 @@ export const RemoteScreen = ({ onOpenPage, headerTitle }: {
 						</View>
 					</View>
 				) : null}
+
+				{taskSide ? null : <TaskDock groups={tasks} />}
 
 				<View style={styles.composerWrap}>
 					{sendError ? (
@@ -571,6 +556,15 @@ export const RemoteScreen = ({ onOpenPage, headerTitle }: {
 					</View>
 				</View>
 
+				{workSheet === 'live' ? (
+					<WorkSheet
+						entries={turnWork.flatMap(w => w.entries)}
+						live={working}
+						label={working && !liveWork ? '思考中' : undefined}
+						onClose={() => setWorkSheet(null)}
+					/>
+				) : openedWork?.kind === 'work' ? <WorkSheet entries={openedWork.entries} onClose={() => setWorkSheet(null)} /> : null}
+
 				{sheet === 'menu' ? (
 					<Sheet title={headerTitle !== undefined ? '最近のチャット' : 'メニュー'} onClose={() => setSheet(null)}>
 						<ScrollView contentContainerStyle={styles.sheetContent}>
@@ -631,6 +625,7 @@ const styles = StyleSheet.create({
 	connectionIconLost: { backgroundColor: withAlpha(colors.danger, '1f') },
 	connectionButtons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
 	flex: { flex: 1 },
+	body: { flex: 1, flexDirection: 'row' },
 	header: {
 		flexDirection: 'row',
 		alignItems: 'center',
@@ -665,12 +660,7 @@ const styles = StyleSheet.create({
 	},
 	userText: { color: colors.fg, fontSize: fontSize.sm, lineHeight: 21 },
 	assistantText: { color: colors.fg, fontSize: fontSize.sm, lineHeight: 22 },
-	toolInline: { color: colors.fgFaint, fontSize: fontSize.xs },
 	continueButton: { alignSelf: 'flex-start', marginHorizontal: spacing.lg, marginTop: spacing.xs },
-	tool: { gap: 2 },
-	toolHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-	toolDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.fgFaint },
-	toolName: { color: colors.fgMuted, fontFamily: MONO, fontSize: fontSize.xs + 1, flexShrink: 1 },
 	toolResult: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingLeft: 2 },
 	elbow: {
 		width: 9,
@@ -681,10 +671,7 @@ const styles = StyleSheet.create({
 		borderBottomWidth: 1,
 		borderColor: colors.fgFaint,
 	},
-	toolText: { flex: 1, color: colors.fgFaint, fontFamily: MONO, fontSize: fontSize.xs, lineHeight: 18 },
 	noteText: { color: colors.fgFaint, fontSize: fontSize.xs, lineHeight: 18 },
-	working: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-	workingText: { color: colors.fgFaint, fontSize: fontSize.xs + 1 },
 	greeting: {
 		flexGrow: 1,
 		justifyContent: 'center',

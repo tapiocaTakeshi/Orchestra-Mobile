@@ -3,7 +3,7 @@
  *
  * タブバーは置かない。最初の画面はホーム (Grok Build のアプリのような見た目) で、見出し左の ☰ で開く
  * ナビゲーションドロワーからページを開く。
- *   - 開閉できるナビゲーションドロワー … Division のプロジェクト管理・カンバン・UI・ソーシャル
+ *   - 開閉できるナビゲーションドロワー … オーケストラボット・Division のプロジェクト管理・カンバン・UI・ソーシャル
  *     (閉じているときは完全に非表示で、レールのような常設の幅・余白は残らない)
  *   - 見出しのモード切り替え   … クラウドエージェント / リモートコントロール (未接続なら接続先の一覧)
  *   - 入力欄の「コスト」       … コストの見積もりと方針
@@ -22,6 +22,7 @@ import { ApprovalBar } from './src/components/ApprovalBar';
 import { BootAnimation } from './src/components/BootAnimation';
 import { BackProvider, ToastHost, ToastProvider } from './src/components/ui';
 import { OpenPage, PageKey, canOpenPage, pushPage } from './src/navigation';
+import { BotScreen } from './src/screens/BotScreen';
 import { CloudAgentsScreen } from './src/screens/CloudAgentsScreen';
 import { DocumentsScreen } from './src/screens/DocumentsScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
@@ -39,6 +40,7 @@ import { colors, layout } from './src/theme';
 
 const PageContent = ({ page, onOpenPage, cloudSessionId }: { page: PageKey; onOpenPage: OpenPage; cloudSessionId: string | null }) => {
 	switch (page) {
+		case 'bot': return <BotScreen onOpenPage={onOpenPage} />;
 		case 'kanban': return <KanbanScreen onOpenPage={onOpenPage} />;
 		case 'projects': return <ProjectsScreen onOpenPage={onOpenPage} />;
 		case 'cloud': return <CloudAgentsScreen onOpenPage={onOpenPage} initialSessionId={cloudSessionId} />;

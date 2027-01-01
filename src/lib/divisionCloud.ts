@@ -1056,33 +1056,33 @@ export type ChatBlock =
 	| { kind: 'user'; event: CloudSessionEvent }
 	| { kind: 'agent'; key: number; items: ChatItem[] };
 
-/** エージェントの返答の中身。続けて実行したツールは 1 つにまとめて畳む。 */
+/** エージェントの返答の中身。途中の作業 (ツールの実行と、その前に書いた文) は 1 つにまとめる。since は作業の始まり (直前のイベントの時刻)。 */
 export type ChatItem =
 	| { kind: 'event'; event: CloudSessionEvent }
-	| { kind: 'tools'; key: number; events: CloudSessionEvent[] };
+	| { kind: 'work'; key: number; since: string; events: CloudSessionEvent[] };
 
 /** ログをチャットの吹き出しの並びにする (古い順)。 */
 export const chatBlocks = (events: CloudSessionEvent[]): ChatBlock[] => {
 	const blocks: ChatBlock[] = [];
 	let agent: Extract<ChatBlock, { kind: 'agent' }> | null = null;
-	for (const event of events) {
+	events.forEach((event, i) => {
 		if (event.type === 'user') {
 			agent = null;
 			blocks.push({ kind: 'user', event });
-			continue;
+			return;
 		}
 		if (!agent) {
 			agent = { kind: 'agent', key: event.seq, items: [] };
 			blocks.push(agent);
 		}
 		const last = agent.items[agent.items.length - 1];
-		if (event.type === 'tool') {
-			if (last?.kind === 'tools') last.events.push(event);
-			else agent.items.push({ kind: 'tools', key: event.seq, events: [event] });
-		} else {
-			agent.items.push({ kind: 'event', event });
-		}
-	}
+		// ツールを頼んだ発言には toolCall が付く (古いセッションには無いので、次がツールかどうかでも見る)。noCall は続きを促されたもの
+		const isWork = event.type === 'tool'
+			|| (event.type === 'assistant' && (!!event.data.toolCall || event.data.noCall === true || events[i + 1]?.type === 'tool'));
+		if (!isWork) agent.items.push({ kind: 'event', event });
+		else if (last?.kind === 'work') last.events.push(event);
+		else agent.items.push({ kind: 'work', key: event.seq, since: events[i - 1]?.createdAt ?? event.createdAt, events: [event] });
+	});
 	return blocks;
 };
 

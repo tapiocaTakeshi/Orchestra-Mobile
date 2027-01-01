@@ -818,7 +818,7 @@ describe('projects and cost', () => {
 describe('chatBlocks', () => {
 	const e = (seq: number, type: string) => ({ seq, type, data: {}, createdAt: '' }) as never;
 
-	it('splits on user messages and folds consecutive tool runs', () => {
+	it('splits on user messages and folds the steps (tool runs and the text before them)', () => {
 		const blocks = chatBlocks([
 			e(1, 'user'), e(2, 'status'), e(3, 'assistant'), e(4, 'tool'), e(5, 'tool'), e(6, 'assistant'), e(7, 'tool'),
 			e(8, 'user'), e(9, 'done'),
@@ -826,8 +826,8 @@ describe('chatBlocks', () => {
 		expect(blocks.map(b => b.kind)).toEqual(['user', 'agent', 'user', 'agent']);
 		const agent = blocks[1];
 		if (agent.kind !== 'agent') throw new Error('expected agent');
-		expect(agent.items.map(i => (i.kind === 'tools' ? `tools:${i.events.length}` : i.event.type)))
-			.toEqual(['status', 'assistant', 'tools:2', 'assistant', 'tools:1']);
+		expect(agent.items.map(i => (i.kind === 'work' ? `work:${i.events.length}` : i.event.type)))
+			.toEqual(['status', 'work:5']);
 	});
 
 	it('starts with an agent block when the log has no prompt yet', () => {

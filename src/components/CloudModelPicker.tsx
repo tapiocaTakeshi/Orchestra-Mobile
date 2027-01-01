@@ -59,80 +59,46 @@ const useCloudModels = (auth: DivisionSession | null) => {
 	return { groups, loading, error, reload };
 };
 
-export const CloudModelPicker = ({ auth, projects, value, onChange }: {
-	auth: DivisionSession | null;
-	projects: CloudProjects;
-	value: CloudModelSelection;
-	onChange: (next: CloudModelSelection) => void;
-}) => {
-	const [expanded, setExpanded] = useState(false);
+const OptionRow = ({ option, selected, onPress }: { option: CloudModelOption; selected: boolean; onPress: () => void }) => (
+	<Pressable
+		accessibilityRole='radio'
+		accessibilityState={{ selected }}
+		accessibilityLabel={`モデル ${option.label}${option.active ? '、PC で有効' : ''}`}
+		onPress={onPress}
+		style={({ pressed }) => [styles.row, selected && styles.rowSelected, pressed && styles.rowPressed]}
+	>
+		<Icon name={MODE_ICONS[option.mode]} size={16} color={selected ? colors.fg : colors.fgMuted} />
+		<View style={styles.flex}>
+			<View style={styles.labelLine}>
+				<Text style={[styles.label, selected && styles.labelSelected]} numberOfLines={1}>{option.label}</Text>
+				{option.active ? <View style={styles.activeDot} /> : null}
+			</View>
+			{option.detail ? <Text style={styles.detail} numberOfLines={2}>{option.detail}</Text> : null}
+		</View>
+		{selected ? <Icon name='check' size={16} color={colors.fg} /> : null}
+	</Pressable>
+);
+
+/** 単独のモデルの一覧。プロバイダーごとに畳み、開いて選ぶ。value は 'provider/model' (選んでいなければ空)。 */
+const SingleModelList = ({ auth, value, onSelect }: { auth: DivisionSession | null; value: string; onSelect: (option: CloudModelOption) => void }) => {
 	const models = useCloudModels(auth);
 	/** 開いているプロバイダー。触るまでは、選んでいるモデルのプロバイダーを開いておく */
 	const [openGroup, setOpenGroup] = useState<string | null | undefined>(undefined);
-	const options = cloudModelOptions(projects.projects, value.mode === 'division' ? value.projectId : undefined);
-	const selectedKey = modelOptionKey(value);
-	const division = options.filter(o => o.mode === 'division');
-	const rest = options.filter(o => o.mode !== 'division');
-	// 選んでいるものが畳んだ範囲の外にあっても見えるようにする
-	const shownDivision = expanded || division.length <= COLLAPSED_PROJECTS
-		? division
-		: division.filter((o, i) => i < COLLAPSED_PROJECTS || o.key === selectedKey);
-	const selectedModel = value.mode === 'custom' ? value.model : '';
-	const selectedGroup = models.groups.find(g => g.models.some(m => m.value === selectedModel));
+	const selectedGroup = models.groups.find(g => g.models.some(m => m.value === value));
 	const open = openGroup === undefined ? selectedGroup?.id ?? null : openGroup;
-	const hidden = division.length - shownDivision.length;
-
-	const row = (option: CloudModelOption) => {
-		const selected = option.key === selectedKey;
-		return (
-			<Pressable
-				key={option.key}
-				accessibilityRole='radio'
-				accessibilityState={{ selected }}
-				accessibilityLabel={`モデル ${option.label}${option.active ? '、PC で有効' : ''}`}
-				onPress={() => onChange(applyModelOption(value, option))}
-				style={({ pressed }) => [styles.row, selected && styles.rowSelected, pressed && styles.rowPressed]}
-			>
-				<Icon name={MODE_ICONS[option.mode]} size={16} color={selected ? colors.fg : colors.fgMuted} />
-				<View style={styles.flex}>
-					<View style={styles.labelLine}>
-						<Text style={[styles.label, selected && styles.labelSelected]} numberOfLines={1}>{option.label}</Text>
-						{option.active ? <View style={styles.activeDot} /> : null}
-					</View>
-					{option.detail ? <Text style={styles.detail} numberOfLines={2}>{option.detail}</Text> : null}
-				</View>
-				{selected ? <Icon name='check' size={16} color={colors.fg} /> : null}
-			</Pressable>
-		);
-	};
-
+	const row = (option: CloudModelOption) => (
+		<OptionRow key={option.key} option={option} selected={option.model === value} onPress={() => onSelect(option)} />
+	);
 	return (
-		<View style={styles.wrap}>
-			<View style={styles.list}>
-				{shownDivision.map(row)}
-				{hidden > 0 ? (
-					<Pressable accessibilityRole='button' onPress={() => setExpanded(true)} style={styles.more}>
-						<Text style={styles.moreText}>Division Project をすべて表示 (+{hidden})</Text>
-					</Pressable>
-				) : null}
-				{projects.loading ? (
-					<View style={styles.loadingRow}>
-						<AiLoading size={20} />
-						<Muted>Division のプロジェクトを読み込んでいます…</Muted>
-					</View>
-				) : null}
-				{rest.map(row)}
-			</View>
-			<Text style={styles.heading}>単独モデル</Text>
-			<Muted>選んだ 1 つのモデルだけで、最初から最後まで進めます。</Muted>
+		<>
 			<View style={styles.list}>
 				{/* 前回選んだモデルが一覧から消えていても (読み込めなくても)、見失わないよう出しておく */}
-				{selectedModel && !selectedGroup && !models.loading
-					? row(singleModelOption(selectedModel, singleModelName(selectedModel), models.error ? undefined : '一覧に見つかりません。別のモデルを選んでください'))
+				{value && !selectedGroup && !models.loading
+					? row(singleModelOption(value, singleModelName(value), models.error ? undefined : '一覧に見つかりません。別のモデルを選んでください'))
 					: null}
 				{models.groups.map(group => {
 					const isOpen = group.id === open;
-					const picked = group === selectedGroup ? group.models.find(m => m.value === selectedModel) : undefined;
+					const picked = group === selectedGroup ? group.models.find(m => m.value === value) : undefined;
 					return (
 						<View key={group.id} style={styles.list}>
 							<Pressable
@@ -165,6 +131,64 @@ export const CloudModelPicker = ({ auth, projects, value, onChange }: {
 				<ErrorBanner tone='warning' message={models.error} onRetry={models.reload} style={styles.banner} />
 			) : null}
 			{!models.loading && !models.error && models.groups.length === 0 ? <Muted>選べるモデルがありません。</Muted> : null}
+		</>
+	);
+};
+
+/** オーケストラボットのモデル。「自動」(サーバーの既定) か、単独のモデル。value が空なら自動。 */
+export const BotModelPicker = ({ auth, value, onChange }: { auth: DivisionSession | null; value: string; onChange: (model: string) => void }) => (
+	<View style={styles.wrap}>
+		<OptionRow
+			option={{ key: 'default', mode: 'default', label: '自動', detail: 'Division のおすすめのモデルで答えます' }}
+			selected={!value}
+			onPress={() => onChange('')}
+		/>
+		<SingleModelList auth={auth} value={value} onSelect={option => onChange(option.model ?? '')} />
+	</View>
+);
+
+export const CloudModelPicker = ({ auth, projects, value, onChange }: {
+	auth: DivisionSession | null;
+	projects: CloudProjects;
+	value: CloudModelSelection;
+	onChange: (next: CloudModelSelection) => void;
+}) => {
+	const [expanded, setExpanded] = useState(false);
+	const options = cloudModelOptions(projects.projects, value.mode === 'division' ? value.projectId : undefined);
+	const selectedKey = modelOptionKey(value);
+	const division = options.filter(o => o.mode === 'division');
+	const rest = options.filter(o => o.mode !== 'division');
+	// 選んでいるものが畳んだ範囲の外にあっても見えるようにする
+	const shownDivision = expanded || division.length <= COLLAPSED_PROJECTS
+		? division
+		: division.filter((o, i) => i < COLLAPSED_PROJECTS || o.key === selectedKey);
+	const hidden = division.length - shownDivision.length;
+
+	const select = (option: CloudModelOption) => onChange(applyModelOption(value, option));
+	const row = (option: CloudModelOption) => (
+		<OptionRow key={option.key} option={option} selected={option.key === selectedKey} onPress={() => select(option)} />
+	);
+
+	return (
+		<View style={styles.wrap}>
+			<View style={styles.list}>
+				{shownDivision.map(row)}
+				{hidden > 0 ? (
+					<Pressable accessibilityRole='button' onPress={() => setExpanded(true)} style={styles.more}>
+						<Text style={styles.moreText}>Division Project をすべて表示 (+{hidden})</Text>
+					</Pressable>
+				) : null}
+				{projects.loading ? (
+					<View style={styles.loadingRow}>
+						<AiLoading size={20} />
+						<Muted>Division のプロジェクトを読み込んでいます…</Muted>
+					</View>
+				) : null}
+				{rest.map(row)}
+			</View>
+			<Text style={styles.heading}>単独モデル</Text>
+			<Muted>選んだ 1 つのモデルだけで、最初から最後まで進めます。</Muted>
+			<SingleModelList auth={auth} value={value.mode === 'custom' ? value.model : ''} onSelect={select} />
 			{projects.error ? (
 				<ErrorBanner tone='warning' message={projects.error} onRetry={projects.reload} style={styles.banner} />
 			) : null}
