@@ -103,6 +103,8 @@ import { DocumentView } from '../components/DocumentView';
 import { DocumentList } from '../components/DocumentList';
 import { cloudDocumentSource } from '../lib/documentSource';
 import { WorkflowReviewCard } from '../components/WorkflowReviewCard';
+import { CommandApprovalSheet, HarnessMonitorSheet, SyncInfo } from '../components/HarnessSheets';
+import { approvalKey } from '../lib/harnessMonitor';
 import {
 	CloudApproval,
 	CloudChange,
@@ -1254,60 +1256,46 @@ const CommandApprovalEventView = ({ data, roleName }: { data: Record<string, unk
 	);
 };
 
-/** 承認待ちのコマンド: 内容と理由を見せて、実行を許可 / 拒否 (理由は任意。エージェントに伝わる) */
-const CommandApprovalView = ({ command, busy, error, onAnswer, onReload, loading }: {
+/** 承認待ちのコマンド: ここでは概要だけを見せる。全項目の表示と決定は CommandApprovalSheet で行う (FR-091) */
+const CommandApprovalView = ({ command, error, loading, onOpen, onReload }: {
 	command: CloudCommandApproval;
-	busy: 'approve' | 'deny' | null;
 	error: string | null;
 	loading: boolean;
-	onAnswer: (action: 'approve' | 'deny', feedback: string) => void;
+	onOpen: () => void;
 	onReload: () => void;
-}) => {
-	const [feedback, setFeedback] = useState('');
-	useEffect(() => { setFeedback(''); }, [command.requestSeq]);
-	return (
-		<View style={[styles.done, styles.approval]} accessibilityLabel='コマンドの承認'>
-			<View style={styles.line}>
-				<View style={styles.gutter}><Icon name='shield' size={14} color={colors.warning} /></View>
-				<Text style={[styles.doneTitle, styles.flex]}>
-					コマンドの承認待ち
-					{command.role ? <Text style={styles.doneCount}>  {command.role}</Text> : null}
-				</Text>
-				<Button title='更新' icon='refresh-cw' variant='ghost' size='sm' loading={loading} disabled={!!busy} onPress={onReload} />
-			</View>
-			<Text selectable style={styles.planMeta}>理由: {command.reason}</Text>
-			<Text selectable style={styles.commandText}>{command.command}</Text>
-			<Muted>エージェントが実行する前に止まっています。許可するとこのまま実行し、拒否すると実行せずに続けます。</Muted>
-			<Input
-				value={feedback}
-				onChangeText={setFeedback}
-				multiline
-				editable={!busy}
-				placeholder='任意: 拒否する理由や、代わりにしてほしいこと'
-				accessibilityLabel='拒否の理由'
-				style={styles.approvalFeedback}
-			/>
-			{error ? <ErrorBanner message={error} style={styles.inlineBanner} /> : null}
-			{/* PC のチャットの承認と同じ並び: 左に拒否、右に主ボタン。どちらも実寸 44pt 以上 */}
-			<Row style={styles.approvalActions}>
-				<Button title='拒否' icon='x' variant='secondary' loading={busy === 'deny'} disabled={!!busy} onPress={() => onAnswer('deny', feedback)} style={styles.flex} />
-				<Button title='許可して実行' icon='check' loading={busy === 'approve'} disabled={!!busy} onPress={() => onAnswer('approve', '')} style={styles.flex} />
-			</Row>
+}) => (
+	<View style={[styles.done, styles.approval]} accessibilityLabel='コマンドの承認'>
+		<View style={styles.line}>
+			<View style={styles.gutter}><Icon name='shield' size={14} color={colors.warning} /></View>
+			<Text style={[styles.doneTitle, styles.flex]}>
+				コマンドの承認待ち
+				{command.role ? <Text style={styles.doneCount}>  {command.role}</Text> : null}
+			</Text>
+			<Button title='更新' icon='refresh-cw' variant='ghost' size='sm' loading={loading} onPress={onReload} />
 		</View>
-	);
-};
+		<Text selectable style={styles.planMeta}>理由: {command.reason}</Text>
+		<Text style={styles.commandText} numberOfLines={3}>{command.command}</Text>
+		<Muted>エージェントは実行する前に止まっています。内容をすべて確認してから、許可か拒否を選びます。</Muted>
+		{error ? <ErrorBanner message={error} style={styles.inlineBanner} /> : null}
+		<Button title='内容を確認する' icon='shield' onPress={onOpen} />
+	</View>
+);
 
-const ApprovalCard = ({ auth, sessionId, lastSeq, onResolved }: {
+const ApprovalCard = ({ auth, sessionId, lastSeq, sync, onResolved }: {
 	auth: DivisionSession;
 	sessionId: string;
 	/** ログが進んだら (別の端末で承認されて次の成果物を待っているなど) 読み直す */
 	lastSeq: number;
+	sync: SyncInfo;
 	onResolved: (next: CloudSession, action: 'approve' | 'revise' | 'deny') => void;
 }) => {
 	const [approval, setApproval] = useState<CloudApproval | null>(null);
 	/** エージェントが実行しようとしている危険なコマンド (どのセッションでも) */
 	const [command, setCommand] = useState<CloudCommandApproval | null>(null);
 	const [commandBusy, setCommandBusy] = useState<'approve' | 'deny' | null>(null);
+	/** 続けて押しても 1 度しか送らない (state の反映を待たない) */
+	const commandSending = useRef(false);
+	const [commandOpen, setCommandOpen] = useState(false);
 	/** 成果物ではなく、Leader のワークフロー案 (計画を図にしたもの) を待っているとき */
 	const [proposal, setProposal] = useState<CloudWorkflowProposal | null>(null);
 	const [loading, setLoading] = useState(true);
@@ -1347,7 +1335,8 @@ const ApprovalCard = ({ auth, sessionId, lastSeq, onResolved }: {
 		}
 	}, [auth, sessionId]);
 
-	useEffect(() => { void load(); }, [load, lastSeq]);
+	// 再接続したときも読み直し、切断中に別の端末で決まった要求を残さない (FR-095)
+	useEffect(() => { if (!sync.failed) void load(); }, [load, lastSeq, sync.failed]);
 
 	const submit = async (action: 'approve' | 'revise') => {
 		if (!approval || busy) return;
@@ -1376,21 +1365,41 @@ const ApprovalCard = ({ auth, sessionId, lastSeq, onResolved }: {
 
 	if (command) {
 		const answerCommand = async (action: 'approve' | 'deny', feedback: string) => {
-			if (commandBusy) return;
+			if (commandSending.current) return;
+			commandSending.current = true;
 			setCommandBusy(action);
 			setError(null);
 			try {
-				const next = await resolveCloudCommandApproval(auth, sessionId, { requestSeq: command.requestSeq, action, ...(action === 'deny' ? { feedback } : {}) });
+				const next = await resolveCloudCommandApproval(auth, sessionId, { requestSeq: command.requestSeq, requestHash: command.requestHash, action, ...(action === 'deny' ? { feedback } : {}) });
 				setCommand(null);
+				setCommandOpen(false);
 				onResolved(next, action);
 			} catch (e) {
 				setError(approvalErrorText(e));
-				void load();
+				// 届いたか分からないこともあるので、送り直す前に必ず今の要求を確かめる
+				await load();
 			} finally {
+				commandSending.current = false;
 				setCommandBusy(null);
 			}
 		};
-		return <CommandApprovalView command={command} busy={commandBusy} error={error} loading={loading} onAnswer={(a, f) => void answerCommand(a, f)} onReload={() => void load()} />;
+		return (
+			<>
+				<CommandApprovalView command={command} error={commandOpen ? null : error ?? loadError} loading={loading} onOpen={() => setCommandOpen(true)} onReload={() => void load()} />
+				{commandOpen ? (
+					<CommandApprovalSheet
+						key={approvalKey(command)}
+						command={command}
+						sync={sync}
+						confirmed={!loading && !loadError}
+						busy={commandBusy}
+						error={error ?? loadError}
+						onAnswer={(a, f) => void answerCommand(a, f)}
+						onClose={() => setCommandOpen(false)}
+					/>
+				) : null}
+			</>
+		);
 	}
 
 	if (!approval && proposal) {
@@ -1724,13 +1733,15 @@ const ChangesView = ({ data, loading, error, onReload }: {
 // ---------------------------------------------------------------------------
 
 /** 詳細の見出し。題名の下に「リポジトリ · モデル」、右に差分の切り替えとアーカイブ。 */
-const DetailHeader = ({ session, subtitle, showChanges, onToggleChanges, onOpenDocuments, archiving, onArchive }: {
+const DetailHeader = ({ session, subtitle, showChanges, onToggleChanges, onOpenDocuments, onOpenMonitor, archiving, onArchive }: {
 	session: CloudSession;
 	subtitle: string;
 	showChanges: boolean;
 	onToggleChanges: () => void;
 	/** サンドボックスの .division の文書 (ワークフロー・マーケットリサーチ・仕様書・デザイン) を開く。サンドボックスが無ければ undefined */
 	onOpenDocuments?: () => void;
+	/** 実行監視 (ハーネスの状態・予算・検証ゲート) を開く */
+	onOpenMonitor: () => void;
 	archiving: boolean;
 	onArchive: () => void;
 }) => {
@@ -1756,6 +1767,7 @@ const DetailHeader = ({ session, subtitle, showChanges, onToggleChanges, onOpenD
 				</Text>
 			</Pressable>
 			{onOpenDocuments ? <IconButton icon='book-open' accessibilityLabel='文書 (ワークフロー・マーケットリサーチ・仕様書・デザイン)' onPress={onOpenDocuments} /> : null}
+			<IconButton icon='activity' accessibilityLabel='実行監視' onPress={onOpenMonitor} />
 			{archiving
 				? <View style={styles.headerSpinner}><AiLoading size={20} /></View>
 				: <IconButton icon='archive' accessibilityLabel='アーカイブ' onPress={onArchive} />}
@@ -1823,6 +1835,8 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 	const [archiving, setArchiving] = useState(false);
 	const [composingPr, setComposingPr] = useState(false);
 	const [documentsOpen, setDocumentsOpen] = useState(false);
+	const [monitorOpen, setMonitorOpen] = useState(false);
+	const [sync, setSync] = useState<SyncInfo>({ lastSyncAt: null, failed: false, syncing: true });
 	// 文書はエージェントが動くたびに変わりうるので、イベントが増えたら (lastSeq) 読み直す
 	const documentSource = useMemo(() => cloudDocumentSource(auth, id, current.lastSeq), [auth, id, current.lastSeq]);
 
@@ -1848,6 +1862,7 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 	}, [onSessionChange]);
 
 	const loadEvents = useCallback(async () => {
+		setSync(prev => ({ ...prev, syncing: true }));
 		try {
 			// 長いセッションを初めて開いたときは、上限いっぱいで返ってくる限り続けて取る。
 			for (let page = 0; page < 20; page++) {
@@ -1860,8 +1875,10 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 				if (res.events.length < EVENTS_PAGE) break;
 			}
 			setError(null);
+			setSync({ lastSyncAt: Date.now(), failed: false, syncing: false });
 		} catch (e) {
 			setError(cloudErrorText(e));
+			setSync(prev => ({ ...prev, failed: true, syncing: false }));
 		} finally {
 			setLoaded(true);
 		}
@@ -2109,6 +2126,7 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 				showChanges={showChanges}
 				onToggleChanges={() => setTab(showChanges ? 'log' : 'changes')}
 				onOpenDocuments={current.status !== 'provisioning' && current.status !== 'uploading' ? () => setDocumentsOpen(true) : undefined}
+				onOpenMonitor={() => setMonitorOpen(true)}
 				archiving={archiving}
 				onArchive={() => void archive()}
 			/>
@@ -2184,7 +2202,7 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 									</AgentTurn>
 								) : null}
 								{awaitingApproval ? (
-									<ApprovalCard key={id} auth={auth} sessionId={id} lastSeq={current.lastSeq} onResolved={onApprovalResolved} />
+									<ApprovalCard key={id} auth={auth} sessionId={id} lastSeq={current.lastSeq} sync={sync} onResolved={onApprovalResolved} />
 								) : null}
 								{current.status === 'failed' && loaded && events.length > 0 ? (
 									<View style={styles.resumeRow}>
@@ -2268,6 +2286,21 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 						<DocumentList source={documentSource} />
 					</ScrollView>
 				</Sheet>
+			) : null}
+
+			{monitorOpen ? (
+				<HarnessMonitorSheet
+					auth={auth}
+					session={current}
+					sync={sync}
+					foreground={foreground}
+					acting={stopping || sending}
+					onStop={() => void stop()}
+					onResume={() => void resume()}
+					onShowChanges={() => { setMonitorOpen(false); setTab('changes'); }}
+					onShowApproval={() => { setMonitorOpen(false); setTab('log'); follow.current = true; scrollRef.current?.scrollToEnd({ animated: false }); }}
+					onClose={() => setMonitorOpen(false)}
+				/>
 			) : null}
 
 			{composingPr && prState.info ? (

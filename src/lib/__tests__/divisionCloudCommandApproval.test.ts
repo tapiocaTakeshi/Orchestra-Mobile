@@ -15,18 +15,30 @@ import {
 } from '../divisionCloud';
 
 describe('command approval', () => {
+	const none = { approvalId: null, requestHash: null, params: [], paths: [], hosts: [], risk: null, expectedResult: '' };
+
 	it('reads the pending command, or null when nothing waits', () => {
 		expect(toCloudCommandApproval({ requestSeq: 7, tool: 'run_command', command: 'rm -rf dist', reason: '再帰的な削除 (rm -r)', role: 'coder' }))
-			.toEqual({ requestSeq: 7, tool: 'run_command', command: 'rm -rf dist', reason: '再帰的な削除 (rm -r)', role: 'coder' });
-		expect(toCloudCommandApproval({ requestSeq: 3, command: 'git push' })).toEqual({ requestSeq: 3, tool: 'run_command', command: 'git push', reason: '' });
+			.toEqual({ ...none, requestSeq: 7, tool: 'run_command', command: 'rm -rf dist', reason: '再帰的な削除 (rm -r)', role: 'coder' });
+		expect(toCloudCommandApproval({ requestSeq: 3, command: 'git push' })).toEqual({ ...none, requestSeq: 3, tool: 'run_command', command: 'git push', reason: '' });
 		expect(toCloudCommandApproval(null)).toBeNull();
 		expect(toCloudCommandApproval({ command: 'x' })).toBeNull();
 	});
 
-	it('sends the feedback only when there is some', () => {
-		expect(commandApprovalBody({ requestSeq: 7, action: 'approve' })).toEqual({ requestSeq: 7, action: 'approve' });
-		expect(commandApprovalBody({ requestSeq: 7, action: 'deny', feedback: '  PR で出すので不要 ' })).toEqual({ requestSeq: 7, action: 'deny', feedback: 'PR で出すので不要' });
-		expect(commandApprovalBody({ requestSeq: 7, action: 'deny', feedback: '   ' })).toEqual({ requestSeq: 7, action: 'deny' });
+	it('reads everything the approval is bound to', () => {
+		const full = {
+			requestSeq: 7, tool: 'run_command', command: 'rm -rf dist', reason: 'r', approvalId: 'APR-7', requestHash: 'abc',
+			params: [{ name: 'command', value: 'rm -rf dist' }], paths: ['dist'], hosts: ['?'], risk: 'high' as const, expectedResult: 'dist が消えます',
+		};
+		expect(toCloudCommandApproval(full)).toEqual(full);
+		expect(toCloudCommandApproval({ ...full, risk: 'low' })?.risk).toBeNull();
+	});
+
+	it('returns the hash of the shown request, and the feedback only when there is some', () => {
+		expect(commandApprovalBody({ requestSeq: 7, requestHash: 'abc', action: 'approve' })).toEqual({ requestSeq: 7, requestHash: 'abc', action: 'approve' });
+		expect(commandApprovalBody({ requestSeq: 7, requestHash: 'abc', action: 'deny', feedback: '  PR で出すので不要 ' }))
+			.toEqual({ requestSeq: 7, requestHash: 'abc', action: 'deny', feedback: 'PR で出すので不要' });
+		expect(commandApprovalBody({ requestSeq: 7, requestHash: null, action: 'deny', feedback: '   ' })).toEqual({ requestSeq: 7, action: 'deny' });
 	});
 
 	it('describes the request and the answer on the timeline', () => {
