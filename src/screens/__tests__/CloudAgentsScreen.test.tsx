@@ -341,6 +341,32 @@ describe('CloudAgentsScreen セッション詳細の送信失敗と再試行 (FR
 		expect(composer(root).props.value).toBe('');
 	});
 
+	it('長いログを貼ると添付になり、本文が無くても送れる。失敗したら添付を残し、成功したら消す', async () => {
+		const root = await openDetail();
+		const log = 'error line\n'.repeat(500);
+		await type(root, log);
+		expect(composer(root).props.value).toBe('');
+		expect(hasText(root, '貼り付けたテキスト')).toBe(true);
+
+		const sent = [mockAuth, 's1', '添付したファイルを確認してください。', { attachments: [expect.objectContaining({ kind: 'paste', text: log })] }];
+		mockSendCloudMessage.mockRejectedValueOnce(new Error('タイムアウトしました'));
+		await press(findButtons(root, '送信')[0]);
+		expect(mockSendCloudMessage).toHaveBeenLastCalledWith(...sent);
+		expect(hasText(root, '貼り付けたテキスト')).toBe(true);
+
+		mockSendCloudMessage.mockResolvedValueOnce(baseSession({ lastSeq: 1 }));
+		await press(findButtons(root, '再試行')[0]);
+		expect(mockSendCloudMessage).toHaveBeenLastCalledWith(...sent);
+		expect(hasText(root, '貼り付けたテキスト')).toBe(false);
+	});
+
+	it('貼り付けた添付は外せる', async () => {
+		const root = await openDetail();
+		await type(root, 'x'.repeat(5_000));
+		await press(findButtons(root, '貼り付けたテキスト を外す')[0]);
+		expect(hasText(root, '貼り付けたテキスト')).toBe(false);
+	});
+
 	it('空白だけの入力では送信しない', async () => {
 		const root = await openDetail();
 		await type(root, '   ');

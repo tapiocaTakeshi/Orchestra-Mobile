@@ -48,6 +48,14 @@
         {}
       ],
       "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "エージェントへの指示に添付する写真を選ぶために使います。",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       "expo-font",
       [
         "expo-build-properties",
