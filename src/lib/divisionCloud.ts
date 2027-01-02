@@ -741,6 +741,17 @@ export type CloudCommandApproval = {
 	reason: string;
 	/** Division Project のときは、実行しようとしたロール */
 	role?: string;
+	/** 承認 ID と要求内容のハッシュ。古いサーバーでは null (内容に結び付けられないので、承認はできない) */
+	approvalId: string | null;
+	requestHash: string | null;
+	/** 実行するツールに渡るすべてのパラメーター */
+	params: { name: string; value: string }[];
+	paths: string[];
+	/** 接続先。'?' は特定できなかったもの */
+	hosts: string[];
+	/** null: サーバーが危険度を返していない */
+	risk: 'high' | 'medium' | null;
+	expectedResult: string;
 };
 
 export type CloudCommandApprovalAction = 'approve' | 'deny';
@@ -752,7 +763,24 @@ export const toCloudCommandApproval = (raw: unknown): CloudCommandApproval | nul
 	const requestSeq = num(a.requestSeq, Number.NaN);
 	if (!Number.isInteger(requestSeq) || requestSeq < 1) return null;
 	const role = str(a.role);
-	return { requestSeq, tool: str(a.tool) || 'run_command', command: str(a.command), reason: str(a.reason), ...(role ? { role } : {}) };
+	const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []);
+	return {
+		requestSeq,
+		tool: str(a.tool) || 'run_command',
+		command: str(a.command),
+		reason: str(a.reason),
+		...(role ? { role } : {}),
+		approvalId: strOrNull(a.approvalId),
+		requestHash: strOrNull(a.requestHash),
+		params: (Array.isArray(a.params) ? a.params : []).map((p: unknown) => {
+			const param = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>;
+			return { name: str(param.name), value: typeof param.value === 'string' ? param.value : JSON.stringify(param.value) ?? '' };
+		}),
+		paths: strings(a.paths),
+		hosts: strings(a.hosts),
+		risk: a.risk === 'high' || a.risk === 'medium' ? a.risk : null,
+		expectedResult: str(a.expectedResult),
+	};
 };
 
 /** 承認を待っているコマンド。待っていなければ null。 */
@@ -767,17 +795,25 @@ export const getCloudCommandApproval = async (session: DivisionSession, id: stri
 	}
 };
 
+export type ResolveCommandApprovalInput = {
+	requestSeq: number;
+	/** 画面に表示した要求のハッシュ。サーバーは、いま待っている要求と違えば 409 で拒否する */
+	requestHash: string | null;
+	action: CloudCommandApprovalAction;
+	feedback?: string;
+};
+
 /** POST .../command-approval の body。 */
-export const commandApprovalBody = (input: { requestSeq: number; action: CloudCommandApprovalAction; feedback?: string }): Record<string, unknown> => {
+export const commandApprovalBody = (input: ResolveCommandApprovalInput): Record<string, unknown> => {
 	const feedback = input.feedback?.trim() ?? '';
-	return { requestSeq: input.requestSeq, action: input.action, ...(feedback ? { feedback } : {}) };
+	return { requestSeq: input.requestSeq, ...(input.requestHash ? { requestHash: input.requestHash } : {}), action: input.action, ...(feedback ? { feedback } : {}) };
 };
 
 /** コマンドの実行を許可 / 拒否する。セッションは running に戻る。 */
 export const resolveCloudCommandApproval = async (
 	session: DivisionSession,
 	id: string,
-	input: { requestSeq: number; action: CloudCommandApprovalAction; feedback?: string },
+	input: ResolveCommandApprovalInput,
 ): Promise<CloudSession> => {
 	const data = await request<{ session?: unknown }>(session, `${idPath(id)}/command-approval`, { method: 'POST', body: commandApprovalBody(input), timeoutMs: CLOUD_TIMEOUTS.changes });
 	return toCloudSession(data.session);
