@@ -90,7 +90,9 @@ import {
 	usePullRequestInfo,
 } from '../components/CloudPullRequest';
 import { Markdown } from '../components/Markdown';
+import { AttachButtons, AttachmentChips, SentFile, useLongPaste } from '../components/Attachments';
 import { CloudMediaView } from '../components/CloudMediaView';
+import { ATTACHMENT_ONLY_PROMPT, DraftAttachment } from '../lib/attachments';
 import { ParallelLogView } from '../components/ParallelLog';
 import { CloudChatItem, groupParallelBranches } from '../lib/cloudParallel';
 import { cloudTaskGroups } from '../lib/taskList';
@@ -150,6 +152,7 @@ import {
 	CloudWorkflowProposal,
 	resolveCloudWorkflowProposal,
 	cloudMediaOf,
+	cloudAttachmentsOf,
 	fetchCloudMedia,
 	fetchCloudEvents,
 	finishedSessions,
@@ -478,6 +481,8 @@ export type LaunchTarget = 'cloud' | 'pc';
 
 type Draft = {
 	prompt: string;
+	/** 添付した画像・ファイル・長い貼り付け */
+	attachments: DraftAttachment[];
 	count: string;
 	source: 'repo' | 'empty';
 	/**
@@ -515,6 +520,7 @@ const modelSelectionOf = (draft: Pick<Draft, 'modelMode' | 'model' | 'projectId'
 
 const EMPTY_DRAFT: Draft = {
 	prompt: '',
+	attachments: [],
 	count: '1',
 	source: 'repo',
 	repos: [],
@@ -876,6 +882,7 @@ const LaunchComposer = ({ auth, projects, draft, onChange, onGoalLoopTouched, on
 	const mode = repoModeOf(draft, github);
 	const count = Number(draft.count);
 	const prompt = draft.prompt.trim();
+	const ready = !!prompt || draft.attachments.length > 0;
 	const connected = !!github.status?.connected;
 	const issues = draftIssues(draft, mode, connected);
 
@@ -893,10 +900,18 @@ const LaunchComposer = ({ auth, projects, draft, onChange, onGoalLoopTouched, on
 
 	const toPc = target === 'pc' && !!pcLabel && !!onSendToPc;
 
+	const updateAttachments = (change: (list: DraftAttachment[]) => DraftAttachment[]) => onChange(d => ({ ...d, attachments: change(d.attachments) }));
+	// PC には本文しか送れないので、貼り付けもそのまま本文に残す
+	const foldPaste = useLongPaste(draft.attachments, updateAttachments, !toPc);
+
 	const submit = () => {
-		if (!prompt) return;
+		if (!ready) return;
 		if (toPc) {
-			onSendToPc!(prompt);
+			if (draft.attachments.some(a => a.kind !== 'paste')) {
+				toast.show('PC には画像やファイルを送れません。送り先をクラウドにするか、添付を外してください', 'info');
+				return;
+			}
+			onSendToPc!([prompt, ...draft.attachments.map(a => a.text ?? '')].filter(Boolean).join('\n\n'));
 			return;
 		}
 		if (!issues.settings) {
@@ -910,9 +925,13 @@ const LaunchComposer = ({ auth, projects, draft, onChange, onGoalLoopTouched, on
 	return (
 		<View style={styles.composerWrap}>
 			<View style={styles.composerBox}>
+				<AttachmentChips attachments={draft.attachments} onRemove={key => updateAttachments(list => list.filter(a => a.key !== key))} />
 				<TextInput
 					value={draft.prompt}
-					onChangeText={value => onChange(d => ({ ...d, prompt: value }))}
+					onChangeText={value => {
+						const text = foldPaste(draft.prompt, value);
+						onChange(d => ({ ...d, prompt: text }));
+					}}
 					placeholder={toPc ? `${pcLabel} のエージェントに頼みたいことを書く…` : 'エージェントに頼みたいことを書く…'}
 					placeholderTextColor={colors.fgFaint}
 					selectionColor={colors.accentText}
@@ -922,6 +941,7 @@ const LaunchComposer = ({ auth, projects, draft, onChange, onGoalLoopTouched, on
 					style={[styles.composerInput, webNoOutline, grow.style]}
 				/>
 				<View style={styles.composerBar}>
+					{toPc ? null : <AttachButtons attachments={draft.attachments} onChange={updateAttachments} />}
 					{/* チップだけが横にスクロールする。送信ボタンはスクロールの外に固定して常に見せる (FR-010) */}
 					<HorizontalScrollHint background={colors.bgElevated} accessibilityLabel='起動の設定。横にスクロールできます' style={styles.flex} contentContainerStyle={styles.composerChips}>
 						{onTargetPress ? (
@@ -969,10 +989,10 @@ const LaunchComposer = ({ auth, projects, draft, onChange, onGoalLoopTouched, on
 					</HorizontalScrollHint>
 					<SendButton
 						icon='arrow-up'
-						disabled={!prompt || sendingToPc}
+						disabled={!ready || sendingToPc}
 						loading={sendingToPc}
 						accessibilityLabel={toPc ? `PC ${pcLabel} に送る` : count > 1 ? `${count} 個のセッションを起動` : 'セッションを起動'}
-						accessibilityHint={sendingToPc ? 'PC に送信しています' : !prompt ? '指示を書くと送信できます' : undefined}
+						accessibilityHint={sendingToPc ? 'PC に送信しています' : !ready ? '指示を書くと送信できます' : undefined}
 						onPress={submit}
 					/>
 				</View>
@@ -1055,13 +1075,25 @@ const SendButton = ({ icon, disabled, loading, accessibilityLabel, accessibility
 const GUTTER = 18;
 
 /** 自分の指示は右寄せの吹き出し。 */
-const UserBubble = ({ value }: { value: string }) => (
-	<View style={styles.userWrap}>
-		<View accessibilityLabel={`あなた: ${value}`} style={styles.userBubble}>
-			<Text selectable style={styles.userText}>{value || '(内容なし)'}</Text>
+const UserBubble = ({ value, data, loadMedia }: {
+	value: string;
+	/** user イベントの data (添付を出すときに使う) */
+	data?: Record<string, unknown>;
+	loadMedia?: (mediaId: string) => Promise<string>;
+}) => {
+	const { media, files } = cloudAttachmentsOf(data);
+	return (
+		<View style={styles.userWrap}>
+			{loadMedia ? media.map(m => (
+				<View key={m.id} style={styles.userMedia}><CloudMediaView attached media={m} load={() => loadMedia(m.id)} /></View>
+			)) : null}
+			{files.map(f => <SentFile key={f.id} file={f} />)}
+			<View accessibilityLabel={`あなた: ${value}`} style={styles.userBubble}>
+				<Text selectable style={styles.userText}>{value || '(内容なし)'}</Text>
+			</View>
 		</View>
-	</View>
-);
+	);
+};
 
 /** エージェントの 1 回分の返答。Claude のように見出し (アイコン・名前) は付けず、中身をそのまま詰めて並べる。 */
 const AgentTurn = ({ name, children }: { name: string; children: React.ReactNode }) => (
@@ -1779,7 +1811,7 @@ const sessionKey = (s: CloudSession): string =>
 	`${s.status}|${s.updatedAt}|${s.lastSeq}|${s.changedFiles}|${s.modelLabel}|${s.title}|${s.costUsd ?? ''}|${s.pullRequest?.number ?? ''}|${s.pullRequest?.updatedAt ?? ''}`;
 
 /** 失敗した送信操作。通常送信 (send) と目標ループの継続 (continueGoal) を区別して再試行する */
-export type PendingSendAction = { kind: 'send' | 'continueGoal'; message: string };
+export type PendingSendAction = { kind: 'send' | 'continueGoal'; message: string; attachments?: DraftAttachment[] };
 
 /**
  * ホームから PC へ新しいチャットとして送ったときの失敗。
@@ -1820,6 +1852,7 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 	const [error, setError] = useState<string | null>(null);
 	const [tab, setTab] = useState<'log' | 'changes'>('log');
 	const [draft, setDraft] = useState('');
+	const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
 	const [sending, setSending] = useState(false);
 	const grow = useAutoGrow(44, 160);
 	/** 送信に失敗した理由。入力欄の直上に再試行と一緒に残す (下書きは消さない。FR-003 / FR-005) */
@@ -1955,10 +1988,15 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 		if (sending) return;
 		setSending(true);
 		try {
-			applySession(action.kind === 'continueGoal'
-				? await sendCloudMessage(auth, id, action.message, { continueGoal: true })
+			const options = {
+				...(action.kind === 'continueGoal' ? { continueGoal: true } : {}),
+				...(action.attachments?.length ? { attachments: action.attachments } : {}),
+			};
+			applySession(Object.keys(options).length
+				? await sendCloudMessage(auth, id, action.message, options)
 				: await sendCloudMessage(auth, id, action.message));
 			setDraft('');
+			setAttachments([]);
 			clearSendError();
 			follow.current = true;
 			void loadEvents();
@@ -1971,15 +2009,15 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 	}, [auth, id, sending, applySession, loadEvents, clearSendError]);
 
 	const send = useCallback(async () => {
-		const message = draft.trim();
+		const message = draft.trim() || (attachments.length ? ATTACHMENT_ONLY_PROMPT : '');
 		if (!message) return;
-		await runSend({ kind: 'send', message });
-	}, [draft, runSend]);
+		await runSend({ kind: 'send', message, attachments });
+	}, [draft, attachments, runSend]);
 
 	// 目標ループが「毎回確認」で止まっているとき、次のラウンドへ進める (入力欄の内容は追加の指示になる)
 	const continueGoal = useCallback(async () => {
-		await runSend({ kind: 'continueGoal', message: draft });
-	}, [draft, runSend]);
+		await runSend({ kind: 'continueGoal', message: draft, attachments });
+	}, [draft, attachments, runSend]);
 
 	// 再試行は入力欄の状態に依存せず、失敗した操作を同じ種類・引数で実行し直す
 	const retrySend = useCallback(async () => {
@@ -1987,10 +2025,15 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 		await runSend(pendingAction);
 	}, [pendingAction, runSend]);
 
-	const onDraftChange = useCallback((text: string) => {
-		setDraft(text);
+	const updateAttachments = useCallback((change: (list: DraftAttachment[]) => DraftAttachment[]) => {
+		setAttachments(change);
 		if (pendingAction) clearSendError();
 	}, [pendingAction, clearSendError]);
+	const foldPaste = useLongPaste(attachments, updateAttachments, true);
+	const onDraftChange = (text: string) => {
+		setDraft(foldPaste(draft, text));
+		if (pendingAction) clearSendError();
+	};
 
 	// エラーで止まったセッションを、止まったところから続ける (失敗したタスクを飛ばさず、その途中から)
 	const resume = useCallback(async () => {
@@ -2023,7 +2066,7 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 	const sendable = canSendMessage(current);
 	// Division Project の計画ごとのタスクの状態 (plan / task イベントが無ければ空)
 	const timeline = useMemo(() => divisionTimeline(events, active), [events, active]);
-	const canSend = sendable && !!draft.trim() && !sending;
+	const canSend = sendable && (!!draft.trim() || attachments.length > 0) && !sending;
 	// ワークフローの並列ノードの分岐は、分岐ごとのレーンのカードにまとめる
 	const blocks = useMemo(() => groupParallelBranches(chatBlocks(events), events, active), [events, active]);
 	// 返答の頭に出す名前。Division Project ならそう出し、それ以外は「エージェント」
@@ -2111,7 +2154,7 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 	const showChanges = tab === 'changes';
 	// 動いていて何も書いていなければ、送信ボタンを停止ボタンにする (Claude Code と同じ)
 	// 承認待ちのあいだは指示を送れない (サーバーも 409) ので、停止だけできるようにする
-	const stopMode = awaitingApproval || (active && !draft.trim());
+	const stopMode = awaitingApproval || (active && !draft.trim() && !attachments.length);
 
 	return (
 		<KeyboardAvoidingView
@@ -2175,7 +2218,7 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 							{loaded && events.length === 0 ? <Muted>{active ? 'サンドボックスを用意しています…' : 'ログはまだありません。'}</Muted> : null}
 							<View style={styles.conversation}>
 								{blocks.map(block => {
-									if (block.kind === 'user') return <UserBubble key={block.event.seq} value={text(block.event.data.text)} />;
+									if (block.kind === 'user') return <UserBubble key={block.event.seq} value={text(block.event.data.text)} data={block.event.data} loadMedia={mediaId => fetchCloudMedia(auth, id, mediaId)} />;
 									const isLast = block === blocks[blocks.length - 1];
 									return (
 										<AgentTurn key={block.key} name={agentName}>
@@ -2229,6 +2272,7 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 								/>
 							) : null}
 							<View style={styles.composerBox}>
+								<AttachmentChips attachments={attachments} disabled={sending} onRemove={key => updateAttachments(list => list.filter(a => a.key !== key))} />
 								<TextInput
 									value={draft}
 									onChangeText={onDraftChange}
@@ -2244,6 +2288,7 @@ const SessionDetail = ({ auth, initial, projects, foreground, onSessionChange, o
 						style={[styles.composerInput, webNoOutline, grow.style]}
 								/>
 								<View style={styles.composerBar}>
+									<AttachButtons attachments={attachments} onChange={updateAttachments} disabled={!sendable || sending} />
 									<View style={styles.composerChips}>
 										<View style={styles.statusInline} accessibilityLabel={`状態: ${cloudStatusLabel(current.status)}`}>
 											<StatusMark status={current.status} />
@@ -2508,7 +2553,8 @@ export const CloudAgentsScreen = ({ onOpenPage, initialSessionId, headerTitle, o
 		void saveLastCloudModel(session.userId, selection);
 		try {
 			const results = await launchSessions(session, {
-				prompt: draft.prompt,
+				prompt: draft.prompt.trim() || (draft.attachments.length ? ATTACHMENT_ONLY_PROMPT : ''),
+				...(draft.attachments.length ? { attachments: draft.attachments } : {}),
 				count,
 				repos,
 				title: draft.title || undefined,
@@ -2529,7 +2575,7 @@ export const CloudAgentsScreen = ({ onOpenPage, initialSessionId, headerTitle, o
 			if (failed.length === 0) {
 				toast.show(succeeded > 1 ? `${succeeded} 個のセッションを起動しました` : 'セッションを起動しました', 'success');
 				// 同じリポジトリで続けて起動しやすいよう、出どころは残して指示だけ消す。
-				setDraft(d => ({ ...d, prompt: '', title: '' }));
+				setDraft(d => ({ ...d, prompt: '', attachments: [], title: '' }));
 			} else if (succeeded === 0) {
 				setLaunchError(`起動できませんでした: ${failed[0].error}`);
 			} else {
@@ -2649,7 +2695,7 @@ export const CloudAgentsScreen = ({ onOpenPage, initialSessionId, headerTitle, o
 				return;
 			}
 			clearPcSendError();
-			setDraft(d => ({ ...d, prompt: '' }));
+			setDraft(d => ({ ...d, prompt: '', attachments: [] }));
 			invalidate();
 			onOpenPcChat();
 		} finally {
@@ -2663,7 +2709,7 @@ export const CloudAgentsScreen = ({ onOpenPage, initialSessionId, headerTitle, o
 	}, [client, runPcSend]);
 
 	// 入力欄の本文を書き換えたら、古い失敗表示と再試行対象を消す (FR-004)
-	useEffect(() => { clearPcSendError(); }, [draft.prompt, clearPcSendError]);
+	useEffect(() => { clearPcSendError(); }, [draft.prompt, draft.attachments, clearPcSendError]);
 
 	/** 失敗した PC 送信を今やり直せるか。やり直せないときは理由と次の操作を出す (ISS-12) */
 	const pcRetry = useMemo((): { kind: 'retry' } | { kind: 'blocked'; reason: string; actionLabel?: string; action?: () => void } | null => {
@@ -3134,7 +3180,8 @@ const styles = StyleSheet.create({
 	line: { flexDirection: 'row', alignItems: 'flex-start' },
 	gutter: { width: GUTTER, minHeight: 22, alignItems: 'flex-start', justifyContent: 'center' },
 	indent: { marginLeft: GUTTER },
-	userWrap: { alignItems: 'flex-end', paddingLeft: spacing.xl * 2 },
+	userWrap: { alignItems: 'flex-end', paddingLeft: spacing.xl * 2, gap: spacing.xs },
+	userMedia: { width: '80%', maxWidth: 360 },
 	userBubble: {
 		borderRadius: 18,
 		borderBottomRightRadius: 6,

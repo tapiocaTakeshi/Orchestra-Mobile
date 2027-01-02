@@ -608,6 +608,25 @@ describe('launchSessions', () => {
 		expect(bodyOf(calls[1])).toEqual({});
 	});
 
+	it('uploads attachments after creating the session and names them when starting; a resend does not upload again', async () => {
+		let n = 0;
+		mockFetch(url => (url === BASE
+			? { status: 201, body: { session: rawSession({ id: 'a1', status: 'uploading' }) } }
+			: url.endsWith('/attachments')
+				? { status: 200, body: { attachment: { id: `up${++n}` } } }
+				: { status: 200, body: { session: rawSession({ id: 'a1' }) } }));
+		const log = { key: 'k', kind: 'paste' as const, name: 'pasted-text.txt', size: 3, text: 'log' };
+		const [result] = await launchSessions(auth, { prompt: 'p', count: 1, attachments: [log] });
+		expect(result.error).toBeUndefined();
+		expect(calls.map(c => c.url)).toEqual([BASE, `${BASE}/a1/attachments`, `${BASE}/a1/start`]);
+		expect(bodyOf(calls[1])).toEqual({ name: 'pasted-text.txt', index: 0, total: 1, data: 'bG9n' });
+		expect(bodyOf(calls[2])).toEqual({ attachments: ['up1'] });
+
+		await sendCloudMessage(auth, 'a1', 'again', { attachments: [log] });
+		expect(calls.filter(c => c.url.endsWith('/attachments'))).toHaveLength(1);
+		expect(bodyOf(calls[3])).toEqual({ text: 'again', attachments: ['up1'] });
+	});
+
 	it('reports per-session failures and keeps the others', async () => {
 		let n = 0;
 		mockFetch((url, init) => {

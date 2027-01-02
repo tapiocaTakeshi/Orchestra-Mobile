@@ -9,6 +9,7 @@
  *   GET  /api/cloud-sessions/:id             詳細
  *   GET  /api/cloud-sessions/:id/events      ?after=<seq> 以降のイベント
  *   POST /api/cloud-sessions                 作成 (サンドボックスを用意するので数分かかることがある)
+ *   POST /api/cloud-sessions/:id/attachments 指示に添付する画像・ファイルの一切れ (返ってきた id を start / messages に付ける)
  *   POST /api/cloud-sessions/:id/start       開始 (repo を渡すとそのリポジトリを clone、無ければ空のフォルダ)
  *   POST /api/cloud-sessions/:id/messages    追加の指示 (止まっていれば再開する)。{ continueGoal: true } で目標ループの次のラウンドへ
  *   POST /api/cloud-sessions/:id/stop        停止
@@ -48,6 +49,7 @@
  * そのままテストできる。
  */
 
+import { DraftAttachment, uploadChunks } from './attachments';
 import { DIVISION_API_BASE_URL } from './divisionAuthConfig';
 import { DivisionSession, getDivisionAccessToken, getDivisionSupabase } from './divisionAuth';
 import { oneLine } from './format';
@@ -557,23 +559,61 @@ export const repoBody = (repo: CloudRepo): Record<string, string> => {
  * エージェントを動かし始める。repo を渡すとそのリポジトリを clone し、無ければ空のフォルダで始める。
  * { fullName } (GitHub 連携で選んだもの) はサーバーがユーザーの GitHub トークンで clone するので非公開でもよい。
  */
-export const startCloudSession = async (session: DivisionSession, id: string, options: { repo?: CloudRepo; repos?: CloudRepo[] } = {}): Promise<CloudSession> => {
+export const startCloudSession = async (session: DivisionSession, id: string, options: { repo?: CloudRepo; repos?: CloudRepo[]; attachments?: string[] } = {}): Promise<CloudSession> => {
 	const list = options.repos ?? (options.repo ? [options.repo] : []);
 	// 1 個は従来どおり repo (古いサーバーでも動く)。2 個以上は repos で、それぞれ別のディレクトリに clone される
-	const body = list.length > 1 ? { repos: list.map(repoBody) } : list.length === 1 ? { repo: repoBody(list[0]) } : {};
+	const body = {
+		...(list.length > 1 ? { repos: list.map(repoBody) } : list.length === 1 ? { repo: repoBody(list[0]) } : {}),
+		...(options.attachments?.length ? { attachments: options.attachments } : {}),
+	};
 	const data = await request<{ session?: unknown }>(session, `${idPath(id)}/start`, { method: 'POST', body, timeoutMs: CLOUD_TIMEOUTS.launch });
 	return toCloudSession(data.session);
 };
 
 /** POST .../messages の body。continueGoal なら text は空でもよい (書いてあれば次のラウンドへの追加の指示)。 */
-export const messageBody = (text: string, options: { continueGoal?: boolean } = {}): Record<string, unknown> => {
+export const messageBody = (text: string, options: { continueGoal?: boolean; attachments?: string[] } = {}): Record<string, unknown> => {
 	const trimmed = text.trim();
-	if (options.continueGoal) return { continueGoal: true, ...(trimmed ? { text: trimmed } : {}) };
-	return { text: trimmed };
+	const attachments = options.attachments?.length ? { attachments: options.attachments } : {};
+	if (options.continueGoal) return { continueGoal: true, ...(trimmed ? { text: trimmed } : {}), ...attachments };
+	return { text: trimmed, ...attachments };
 };
 
-export const sendCloudMessage = async (session: DivisionSession, id: string, text: string, options: { continueGoal?: boolean } = {}): Promise<CloudSession> => {
-	const data = await request<{ session?: unknown }>(session, `${idPath(id)}/messages`, { method: 'POST', body: messageBody(text, options) });
+/** アップロード済みの添付の id。送信をやり直すときに、同じセッションへ同じものを送り直さない。 */
+const uploadedIds = new WeakMap<DraftAttachment, Map<string, string>>();
+
+const uploadAttachment = async (session: DivisionSession, sessionId: string, attachment: DraftAttachment): Promise<string> => {
+	const done = uploadedIds.get(attachment)?.get(sessionId);
+	if (done) return done;
+	const chunks = uploadChunks(attachment);
+	let id: string | undefined;
+	for (let index = 0; index < chunks.length; index++) {
+		const res: { attachment?: { id?: unknown } } = await request(session, `${idPath(sessionId)}/attachments`, {
+			method: 'POST',
+			body: { ...(id ? { id } : {}), name: attachment.name, index, total: chunks.length, data: chunks[index] },
+			timeoutMs: CLOUD_TIMEOUTS.changes,
+		});
+		id = str(res.attachment?.id);
+		if (!id) throw new DivisionCloudError(502, '添付ファイルを送信できませんでした。');
+	}
+	uploadedIds.set(attachment, (uploadedIds.get(attachment) ?? new Map<string, string>()).set(sessionId, id!));
+	return id!;
+};
+
+/** 添付を順にアップロードして、指示に付ける id を返す。 */
+export const uploadAttachments = async (session: DivisionSession, sessionId: string, attachments: readonly DraftAttachment[]): Promise<string[]> => {
+	const ids: string[] = [];
+	for (const attachment of attachments) ids.push(await uploadAttachment(session, sessionId, attachment));
+	return ids;
+};
+
+export const sendCloudMessage = async (session: DivisionSession, id: string, text: string, options: { continueGoal?: boolean; attachments?: readonly DraftAttachment[] } = {}): Promise<CloudSession> => {
+	const attachments = options.attachments?.length ? await uploadAttachments(session, id, options.attachments) : undefined;
+	const data = await request<{ session?: unknown }>(session, `${idPath(id)}/messages`, {
+		method: 'POST',
+		body: messageBody(text, { continueGoal: options.continueGoal, attachments }),
+		// 添付はサンドボックスを起こしてから置くので、時間がかかることがある
+		...(attachments ? { timeoutMs: CLOUD_TIMEOUTS.launch } : {}),
+	});
 	return toCloudSession(data.session);
 };
 
@@ -1286,6 +1326,23 @@ export const cloudMediaOf = (data: Record<string, unknown> | null | undefined): 
 	});
 };
 
+/** ユーザーが指示に添付したファイル (user イベントの data.attachments) */
+export type CloudAttachment = { id: string; name: string; size: number; lines?: number };
+
+/** 添付を、会話に表示する画像・動画とそれ以外のファイルに分ける。 */
+export const cloudAttachmentsOf = (data: Record<string, unknown> | null | undefined): { media: CloudMedia[]; files: CloudAttachment[] } => {
+	const raw = Array.isArray(data?.attachments) ? data.attachments : [];
+	const media = cloudMediaOf({ media: raw });
+	const shown = new Set(media.map(m => m.id));
+	const files = raw.flatMap((item): CloudAttachment[] => {
+		const a = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+		const id = str(a.id);
+		if (!id || shown.has(id)) return [];
+		return [{ id, name: str(a.name) || id, size: positive(a.size) ?? 0, lines: positive(a.lines) }];
+	});
+	return { media, files };
+};
+
 /** 画像・動画の中身 (base64)。サーバーは 3 の倍数のバイトで切って返すので、文字列のままつなげられる。 */
 export const fetchCloudMedia = async (session: DivisionSession, id: string, mediaId: string): Promise<string> => {
 	const parts: string[] = [];
@@ -1765,6 +1822,8 @@ export const cloudRepoKey = (repo: CloudRepo): string =>
 
 export type LaunchInput = {
 	prompt: string;
+	/** 指示に添付する画像・ファイル。並列なら全部のセッションに付ける */
+	attachments?: readonly DraftAttachment[];
 	/** 1〜10。同じ指示で別々のサンドボックスを並べて動かす */
 	count: number;
 	/** 無ければ空のフォルダで始める。{ url } か GitHub 連携で選んだ { fullName } */
@@ -1839,7 +1898,8 @@ export const launchSessions = async (session: DivisionSession, input: LaunchInpu
 		try {
 			created = await createCloudSession(session, { prompt, title, model: input.model, projectId: input.projectId, workspaceName, goalLoop: input.goalLoop, approvalMode: input.approvalMode });
 			try { input.onCreated?.(created, index); } catch { /* 通知側の失敗で起動は止めない */ }
-			const started = await startCloudSession(session, created.id, { repos });
+			const attachments = input.attachments?.length ? await uploadAttachments(session, created.id, input.attachments) : undefined;
+			const started = await startCloudSession(session, created.id, { repos, ...(attachments ? { attachments } : {}) });
 			return { index, title, session: started };
 		} catch (e) {
 			return { index, title, ...(created ? { session: created } : {}), error: cloudErrorText(e) };

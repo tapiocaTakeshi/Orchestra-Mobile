@@ -24,7 +24,12 @@ var s="${base64}",b=atob(s),n=b.length,a=new Uint8Array(n);for(var i=0;i<n;i++)a
 document.getElementById("v").src=URL.createObjectURL(new Blob([a],{type:"${mime}"}));
 </script>`;
 
-export const CloudMediaView = ({ media, load }: { media: CloudMedia; load: () => Promise<string> }) => {
+export const CloudMediaView = ({ media, load, attached }: {
+	media: CloudMedia;
+	load: () => Promise<string>;
+	/** ユーザーが添付したもの (読み上げの名前が変わる) */
+	attached?: boolean;
+}) => {
 	const toast = useToast();
 	const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'error'>(media.kind === 'image' ? 'loading' : 'idle');
 	const [base64, setBase64] = useState('');
@@ -56,7 +61,7 @@ export const CloudMediaView = ({ media, load }: { media: CloudMedia; load: () =>
 
 	const uri = `data:${media.mime};base64,${base64}`;
 	const label = media.caption || media.name;
-	const kindLabel = media.kind === 'video' ? '録画' : 'スクリーンショット';
+	const kindLabel = attached ? (media.kind === 'video' ? '添付した動画' : '添付した画像') : media.kind === 'video' ? '録画' : 'スクリーンショット';
 	const canSave = Platform.OS === 'ios' || Platform.OS === 'web';
 
 	const save = async () => {
